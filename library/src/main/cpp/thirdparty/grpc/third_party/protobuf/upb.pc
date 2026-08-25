@@ -1,0 +1,10 @@
+prefix=/home/admin/grpc/arm64-v8a-build
+exec_prefix=/home/admin/grpc/arm64-v8a-build
+libdir=/home/admin/grpc/arm64-v8a-build/lib
+includedir=/home/admin/grpc/arm64-v8a-build/include
+
+Name: Protocol Buffers
+Description: Google's Data Interchange Format
+Version: 31.1.0
+Libs: -L${libdir} -lupb -pthread
+Cflags: -I${includedir}

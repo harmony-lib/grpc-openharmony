@@ -1,0 +1,13 @@
+# Git LFS: prebuilt static libraries (large)
+*.a filter=lfs diff=lfs merge=lfs -text
+
+# Git LFS: prebuilt shared libraries
+*.so filter=lfs diff=lfs merge=lfs -text
+library/libs/**/*.so filter=lfs diff=lfs merge=lfs -text
+
+# Git LFS: executables / toolchain binaries
+library/src/main/cpp/thirdparty/**/*.bin filter=lfs diff=lfs merge=lfs -text
+library/src/main/cpp/thirdparty/grpc/third_party/protobuf/protoc-gen-* filter=lfs diff=lfs merge=lfs -text
+
+# Git LFS: any large binaries in thirdparty
+library/src/main/cpp/thirdparty/**/*.a filter=lfs diff=lfs merge=lfs -text

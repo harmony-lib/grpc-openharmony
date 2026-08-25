@@ -1,0 +1,15 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "Please describe the basic information.",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "@ohos/protobufjs": "^3.0.1",
+    "long": "^5.2.1",
+    "library": "file:../library"
+  },
+  "devDependencies": {},
+  "dynamicDependencies": {}
+}

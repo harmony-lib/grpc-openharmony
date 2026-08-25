@@ -1,0 +1,11 @@
+prefix=/home/admin/grpc/arm64-v8a-build
+exec_prefix=/home/admin/grpc/arm64-v8a-build
+libdir=/home/admin/grpc/arm64-v8a-build/lib
+includedir=/home/admin/grpc/arm64-v8a-build/include
+
+Name: UTF8 Range
+Description: Google's UTF8 Library
+Version: 1.0
+Requires: absl_strings
+Libs: -L${libdir} -lutf8_validity -lutf8_range -pthread
+Cflags: -I${includedir}

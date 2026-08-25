@@ -1,0 +1,12 @@
+{
+  "name": "library",
+  "version": "1.0.0",
+  "description": "Please describe the basic information.",
+  "main": "Index.ts",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "liblibrary.so": "file:./src/main/cpp/types/liblibrary",
+    "@ohos/protobufjs": "^3.0.1"
+  }
+}
