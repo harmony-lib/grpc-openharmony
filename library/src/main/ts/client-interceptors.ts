@@ -426,7 +426,9 @@ class BaseInterceptingCall implements InterceptingCallInterface {
         try {
           const msgBuffer = message as Buffer;
           const arrayBuffer = msgBuffer.buffer;
-          const offset = msgBuffer.byteOffset;
+          // @ohos.buffer.Buffer has no byteOffset (it is 0)
+          const rawOffset = (msgBuffer as unknown as Record<string, Object>)['byteOffset'];
+          const offset = typeof rawOffset === 'number' ? rawOffset : 0;
           const length = msgBuffer.length;
           let bufferToDeserialize: ArrayBuffer;
           if (offset !== 0 || length !== arrayBuffer.byteLength) {

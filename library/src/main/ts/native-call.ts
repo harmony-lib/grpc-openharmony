@@ -32,19 +32,28 @@ import { getErrorMessage } from './error';
 import { Buffer } from './wrapper/buffer';
 
 /**
- * Serialize helper input → JS Uint8Array accepted by grpcCallSend.
- * Accepts a standard Uint8Array as-is; an @ohos.buffer.Buffer is copied
- * byte by byte because it exposes neither `offset` nor typed-array
- * semantics to NAPI.
+ * Serialize helper output → JS Uint8Array accepted by grpcCallSend.
+ *
+ * An @ohos.buffer.Buffer is not a JS typed array, so it cannot be passed to
+ * the native bridge and its indexed access is not reliable either. When the
+ * Buffer is a view of a whole ArrayBuffer (what `buffer.from(arrayBuffer)`
+ * produces, as the turbo-trans-protobuf clients do), the bytes are taken
+ * from that ArrayBuffer; otherwise they are read through readUInt8().
  */
 function toUint8Array(message: Buffer): Uint8Array {
   if (message instanceof Uint8Array) {
     return message;
   }
-  const copy = new Uint8Array(message.length);
-  // buffer.Buffer supports index access at runtime but declares no index
-  // signature in its .d.ts, hence the cast.
-  copy.set(message as unknown as ArrayLike<number>);
+  const length = message.length;
+  const backing: ArrayBuffer | undefined = message.buffer;
+  if (backing instanceof ArrayBuffer && backing.byteLength === length) {
+    // slice() copies so a caller reusing the buffer cannot race the send
+    return new Uint8Array(backing.slice(0));
+  }
+  const copy = new Uint8Array(length);
+  for (let i = 0; i < length; i++) {
+    copy[i] = message.readUInt8(i);
+  }
   return copy;
 }
 
@@ -183,7 +192,7 @@ export class NativeCall implements Call {
     // Message loop. Reads flow continuously; the surface streams buffer or
     // emit 'data' as appropriate.
     while (!this.finished && this.handle !== null) {
-      let message: Uint8Array | null;
+      let message: ArrayBuffer | null;
       try {
         message = await callRecv(this.handle);
       } catch (e) {

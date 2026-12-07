@@ -91,7 +91,7 @@ export const grpcCallSend: (callHandle: number, data: Uint8Array) => Promise<voi
 export const grpcCallHalfClose: (callHandle: number) => Promise<void>;
 
 /** Receives one message. Resolves with null when the server closed its side. */
-export const grpcCallRecv: (callHandle: number) => Promise<Uint8Array | null>;
+export const grpcCallRecv: (callHandle: number) => Promise<ArrayBuffer | null>;
 
 /**
  * Waits for the final status and releases the call handle.
