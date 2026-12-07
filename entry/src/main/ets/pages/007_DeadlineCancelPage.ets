@@ -43,8 +43,9 @@ struct DeadlineCancelPage {
     const c = this.start();
     const t0 = Date.now();
     let n = 0;
-    this.log('【Fibonacci(50)】deadline = 1000ms');
-    const call = c.Fibonacci(new calculation.FibonacciRequest({ count: 50 }), { deadline: 1000 });
+    this.log('【Fibonacci(50)】deadline = 当前时间 + 1000ms');
+    const opts: grpc.CallOptions = { deadline: Date.now() + 1000 };
+    const call = c.Fibonacci(new calculation.FibonacciRequest({ count: 50 }), opts);
     call.on('data', () => {
       n++;
     });

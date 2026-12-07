@@ -3,7 +3,7 @@ import { turboTransProtobufPlugin } from '@hadss/turbo-trans-protobuf-plugin'
 import * as fs from 'fs';
 import * as path from 'path';
 
-// README「Protobuf 转换方案」：proto → ArkTS 消息代码 + gRPC 客户端绑定。
+// README_zh「代码生成：turbo-trans-protobuf + gRPC 插件」：proto → ArkTS 消息代码 + gRPC 客户端绑定。
 // turbo-trans-protobuf 插件在 .hvigor/cache/protoc-gen-ArkTS/ 下检测到
 // libprotoc_arkts_grpc.dll 时，额外生成 grpc-node 风格的 XxxClient
 // （import { grpc, ServiceDefinition } from '@ohos/grpc'，即本仓库 library 模块）。
