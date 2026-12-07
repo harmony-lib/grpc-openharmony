@@ -17,6 +17,7 @@ struct ServerStreamPage {
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
   private pending: grpc.SurfaceCall | null = null;
+  private pulling: boolean = false;
 
   private log(line: string): void {
     this.logText = this.buf.push(line);
@@ -29,6 +30,7 @@ struct ServerStreamPage {
   }
 
   private done(): void {
+    this.pulling = false;
     this.pending = null;
     this.client?.close();
     this.client = null;
@@ -36,6 +38,7 @@ struct ServerStreamPage {
   }
 
   aboutToDisappear(): void {
+    this.pulling = false;
     this.pending?.cancel();
     this.client?.close();
     this.client = null;
@@ -79,6 +82,7 @@ struct ServerStreamPage {
     this.log('【Fibonacci(5)】暂停模式 read()');
     const call = c.Fibonacci(new calculation.FibonacciRequest({ count: 5 }));
     this.pending = call;
+    this.pulling = true;
     call.on('error', (err: grpc.ServiceError) => {
       this.log(`  error: ${DemoKit.errText(err)}`);
       this.done();
@@ -91,6 +95,9 @@ struct ServerStreamPage {
       this.done();
     });
     const pull = (): void => {
+      if (!this.pulling) {
+        return;
+      }
       const msg = call.read();
       if (msg === null) {
         // 暂无数据：稍后再试

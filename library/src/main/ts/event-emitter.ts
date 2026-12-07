@@ -40,13 +40,16 @@ export class EventEmitter {
     return entries;
   }
 
+  // `on` is the primitive: it must not dispatch back to addListener(),
+  // because subclasses override addListener() as `return this.on(...)`,
+  // which would recurse forever.
   addListener(event: string | symbol, listener: ListenerFn): this {
-    this.getEntries(event).push({ fn: listener, once: false });
-    return this;
+    return this.on(event, listener);
   }
 
   on(event: string | symbol, listener: ListenerFn): this {
-    return this.addListener(event, listener);
+    this.getEntries(event).push({ fn: listener, once: false });
+    return this;
   }
 
   once(event: string | symbol, listener: ListenerFn): this {
