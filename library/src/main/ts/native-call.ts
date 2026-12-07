@@ -32,6 +32,23 @@ import { getErrorMessage } from './error';
 import { Buffer } from './wrapper/buffer';
 
 /**
+ * Serialize helper input → JS Uint8Array accepted by grpcCallSend.
+ * Accepts a standard Uint8Array as-is; an @ohos.buffer.Buffer is copied
+ * byte by byte because it exposes neither `offset` nor typed-array
+ * semantics to NAPI.
+ */
+function toUint8Array(message: Buffer): Uint8Array {
+  if (message instanceof Uint8Array) {
+    return message;
+  }
+  const copy = new Uint8Array(message.length);
+  // buffer.Buffer supports index access at runtime but declares no index
+  // signature in its .d.ts, hence the cast.
+  copy.set(message as unknown as ArrayLike<number>);
+  return copy;
+}
+
+/**
  * Call implementation backed by the gRPC C core through the NAPI bridge.
  *
  * Ordering guarantees:
@@ -233,9 +250,10 @@ export class NativeCall implements Call {
       context.callback?.(new Error('Call is already finished'));
       return;
     }
-    // Copy the bytes: the caller may reuse/release the buffer right after
-    // write() returns, while the actual send happens asynchronously.
-    const bytes = buffer.from(message);
+    // Copy the bytes into a JS Uint8Array: the native bridge only accepts
+    // typed arrays (an @ohos.buffer.Buffer is a native object, not one), and
+    // the caller may reuse the original buffer right after write() returns.
+    const bytes = toUint8Array(message);
     this.sendQueue = this.sendQueue
       .then(() => this.ready)
       .then(async () => {

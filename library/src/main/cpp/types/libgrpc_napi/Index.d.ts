@@ -80,7 +80,11 @@ export const grpcCallCreate: (
 /** Waits for response headers. Resolves with a metadata object. Call once. */
 export const grpcCallRecvHeaders: (callHandle: number) => Promise<Record<string, string>>;
 
-/** Sends one message (serialized bytes). Resolves when flushed to the transport. */
+/**
+ * Sends one message. Resolves when flushed to the transport.
+ * `data` must be a JS Uint8Array; an @ohos.buffer.Buffer is rejected (the TS
+ * facade converts it, see native-call.ts).
+ */
 export const grpcCallSend: (callHandle: number, data: Uint8Array) => Promise<void>;
 
 /** Half-closes the send side (END_STREAM). */
