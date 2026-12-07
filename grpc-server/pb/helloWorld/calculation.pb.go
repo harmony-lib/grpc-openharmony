@@ -1407,12 +1407,13 @@ const file_calculation_proto_rawDesc = "" +
 	"\rTRANSFORM_ADD\x10\x02\x12\x13\n" +
 	"\x0fTRANSFORM_POWER\x10\x03\x12\x12\n" +
 	"\x0eTRANSFORM_SQRT\x10\x04\x12\x11\n" +
-	"\rTRANSFORM_ABS\x10\x052\xf0\x05\n" +
+	"\rTRANSFORM_ABS\x10\x052\xb5\x06\n" +
 	"\x12CalculationService\x128\n" +
 	"\x03Add\x12\x17.calculation.AddRequest\x1a\x18.calculation.AddResponse\x12G\n" +
 	"\bSubtract\x12\x1c.calculation.SubtractRequest\x1a\x1d.calculation.SubtractResponse\x12G\n" +
 	"\bMultiply\x12\x1c.calculation.MultiplyRequest\x1a\x1d.calculation.MultiplyResponse\x12A\n" +
-	"\x06Divide\x12\x1a.calculation.DivideRequest\x1a\x1b.calculation.DivideResponse\x12I\n" +
+	"\x06Divide\x12\x1a.calculation.DivideRequest\x1a\x1b.calculation.DivideResponse\x12C\n" +
+	"\x0eNotImplemented\x12\x17.calculation.AddRequest\x1a\x18.calculation.AddResponse\x12I\n" +
 	"\tFibonacci\x12\x1d.calculation.FibonacciRequest\x1a\x1b.calculation.NumberResponse0\x01\x12P\n" +
 	"\vListHistory\x12\x1f.calculation.ListHistoryRequest\x1a\x1e.calculation.CalculationRecord0\x01\x12=\n" +
 	"\x03Sum\x12\x1a.calculation.NumberRequest\x1a\x18.calculation.SumResponse(\x01\x12D\n" +
@@ -1466,24 +1467,26 @@ var file_calculation_proto_depIdxs = []int32{
 	3,  // 4: calculation.CalculationService.Subtract:input_type -> calculation.SubtractRequest
 	5,  // 5: calculation.CalculationService.Multiply:input_type -> calculation.MultiplyRequest
 	7,  // 6: calculation.CalculationService.Divide:input_type -> calculation.DivideRequest
-	9,  // 7: calculation.CalculationService.Fibonacci:input_type -> calculation.FibonacciRequest
-	11, // 8: calculation.CalculationService.ListHistory:input_type -> calculation.ListHistoryRequest
-	13, // 9: calculation.CalculationService.Sum:input_type -> calculation.NumberRequest
-	15, // 10: calculation.CalculationService.BatchCalculate:input_type -> calculation.BatchItem
-	18, // 11: calculation.CalculationService.RealtimeCalculate:input_type -> calculation.CalculateRequest
-	20, // 12: calculation.CalculationService.TransformPipeline:input_type -> calculation.TransformStep
-	2,  // 13: calculation.CalculationService.Add:output_type -> calculation.AddResponse
-	4,  // 14: calculation.CalculationService.Subtract:output_type -> calculation.SubtractResponse
-	6,  // 15: calculation.CalculationService.Multiply:output_type -> calculation.MultiplyResponse
-	8,  // 16: calculation.CalculationService.Divide:output_type -> calculation.DivideResponse
-	10, // 17: calculation.CalculationService.Fibonacci:output_type -> calculation.NumberResponse
-	12, // 18: calculation.CalculationService.ListHistory:output_type -> calculation.CalculationRecord
-	14, // 19: calculation.CalculationService.Sum:output_type -> calculation.SumResponse
-	16, // 20: calculation.CalculationService.BatchCalculate:output_type -> calculation.BatchResult
-	19, // 21: calculation.CalculationService.RealtimeCalculate:output_type -> calculation.CalculateResponse
-	21, // 22: calculation.CalculationService.TransformPipeline:output_type -> calculation.TransformResult
-	13, // [13:23] is the sub-list for method output_type
-	3,  // [3:13] is the sub-list for method input_type
+	1,  // 7: calculation.CalculationService.NotImplemented:input_type -> calculation.AddRequest
+	9,  // 8: calculation.CalculationService.Fibonacci:input_type -> calculation.FibonacciRequest
+	11, // 9: calculation.CalculationService.ListHistory:input_type -> calculation.ListHistoryRequest
+	13, // 10: calculation.CalculationService.Sum:input_type -> calculation.NumberRequest
+	15, // 11: calculation.CalculationService.BatchCalculate:input_type -> calculation.BatchItem
+	18, // 12: calculation.CalculationService.RealtimeCalculate:input_type -> calculation.CalculateRequest
+	20, // 13: calculation.CalculationService.TransformPipeline:input_type -> calculation.TransformStep
+	2,  // 14: calculation.CalculationService.Add:output_type -> calculation.AddResponse
+	4,  // 15: calculation.CalculationService.Subtract:output_type -> calculation.SubtractResponse
+	6,  // 16: calculation.CalculationService.Multiply:output_type -> calculation.MultiplyResponse
+	8,  // 17: calculation.CalculationService.Divide:output_type -> calculation.DivideResponse
+	2,  // 18: calculation.CalculationService.NotImplemented:output_type -> calculation.AddResponse
+	10, // 19: calculation.CalculationService.Fibonacci:output_type -> calculation.NumberResponse
+	12, // 20: calculation.CalculationService.ListHistory:output_type -> calculation.CalculationRecord
+	14, // 21: calculation.CalculationService.Sum:output_type -> calculation.SumResponse
+	16, // 22: calculation.CalculationService.BatchCalculate:output_type -> calculation.BatchResult
+	19, // 23: calculation.CalculationService.RealtimeCalculate:output_type -> calculation.CalculateResponse
+	21, // 24: calculation.CalculationService.TransformPipeline:output_type -> calculation.TransformResult
+	14, // [14:25] is the sub-list for method output_type
+	3,  // [3:14] is the sub-list for method input_type
 	3,  // [3:3] is the sub-list for extension type_name
 	3,  // [3:3] is the sub-list for extension extendee
 	0,  // [0:3] is the sub-list for field type_name

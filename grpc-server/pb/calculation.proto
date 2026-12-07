@@ -17,6 +17,9 @@ service CalculationService {
   rpc Multiply(MultiplyRequest) returns (MultiplyResponse);
   rpc Divide(DivideRequest) returns (DivideResponse);
 
+  // 服务端故意不实现的方法：客户端按生成代码正常调用，服务端返回 UNIMPLEMENTED
+  rpc NotImplemented(AddRequest) returns (AddResponse);
+
   // ── 服务端流 (Server Streaming) ──────────────────────
   // 客户端发一个请求，服务端返回一个流
   // 场景：生成斐波那契数列的前 N 项

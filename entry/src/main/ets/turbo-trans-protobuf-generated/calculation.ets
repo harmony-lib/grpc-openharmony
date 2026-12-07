@@ -21,7 +21,7 @@ import buffer from '@ohos.buffer';
 
 let addFileDescriptorSuccess: boolean = false;
 let DESC_BASE64: string = 
-        'CtMWChFjYWxjdWxhdGlvbi5wcm90bxILY2FsY3VsYXRpb24iNAoKQWRkUmVxdWVzdBISCgRudW0xGAEgASgBUgRudW0xEhIKBG51' +
+        'CpgXChFjYWxjdWxhdGlvbi5wcm90bxILY2FsY3VsYXRpb24iNAoKQWRkUmVxdWVzdBISCgRudW0xGAEgASgBUgRudW0xEhIKBG51' +
         'bTIYAiABKAFSBG51bTIiRQoLQWRkUmVzcG9uc2USFgoGcmVzdWx0GAEgASgBUgZyZXN1bHQSHgoKZXhwcmVzc2lvbhgCIAEoCVIK' +
         'ZXhwcmVzc2lvbiI5Cg9TdWJ0cmFjdFJlcXVlc3QSEgoEbnVtMRgBIAEoAVIEbnVtMRISCgRudW0yGAIgASgBUgRudW0yIkoKEFN1' +
         'YnRyYWN0UmVzcG9uc2USFgoGcmVzdWx0GAEgASgBUgZyZXN1bHQSHgoKZXhwcmVzc2lvbhgCIAEoCVIKZXhwcmVzc2lvbiI5Cg9N' +
@@ -49,17 +49,18 @@ let DESC_BASE64: string =
         'dBgCIAEoAVIGb3V0cHV0Ei4KBHR5cGUYAyABKA4yGi5jYWxjdWxhdGlvbi5UcmFuc2Zvcm1UeXBlUgR0eXBlEh0KCnN0ZXBfaW5k' +
         'ZXgYBCABKAVSCXN0ZXBJbmRleCqRAQoNVHJhbnNmb3JtVHlwZRIZChVUUkFOU0ZPUk1fVU5TUEVDSUZJRUQQABIWChJUUkFOU0ZP' +
         'Uk1fTVVMVElQTFkQARIRCg1UUkFOU0ZPUk1fQUREEAISEwoPVFJBTlNGT1JNX1BPV0VSEAMSEgoOVFJBTlNGT1JNX1NRUlQQBBIR' +
-        'Cg1UUkFOU0ZPUk1fQUJTEAUy8AUKEkNhbGN1bGF0aW9uU2VydmljZRI4CgNBZGQSFy5jYWxjdWxhdGlvbi5BZGRSZXF1ZXN0Ghgu' +
+        'Cg1UUkFOU0ZPUk1fQUJTEAUytQYKEkNhbGN1bGF0aW9uU2VydmljZRI4CgNBZGQSFy5jYWxjdWxhdGlvbi5BZGRSZXF1ZXN0Ghgu' +
         'Y2FsY3VsYXRpb24uQWRkUmVzcG9uc2USRwoIU3VidHJhY3QSHC5jYWxjdWxhdGlvbi5TdWJ0cmFjdFJlcXVlc3QaHS5jYWxjdWxh' +
         'dGlvbi5TdWJ0cmFjdFJlc3BvbnNlEkcKCE11bHRpcGx5EhwuY2FsY3VsYXRpb24uTXVsdGlwbHlSZXF1ZXN0Gh0uY2FsY3VsYXRp' +
         'b24uTXVsdGlwbHlSZXNwb25zZRJBCgZEaXZpZGUSGi5jYWxjdWxhdGlvbi5EaXZpZGVSZXF1ZXN0GhsuY2FsY3VsYXRpb24uRGl2' +
-        'aWRlUmVzcG9uc2USSQoJRmlib25hY2NpEh0uY2FsY3VsYXRpb24uRmlib25hY2NpUmVxdWVzdBobLmNhbGN1bGF0aW9uLk51bWJl' +
-        'clJlc3BvbnNlMAESUAoLTGlzdEhpc3RvcnkSHy5jYWxjdWxhdGlvbi5MaXN0SGlzdG9yeVJlcXVlc3QaHi5jYWxjdWxhdGlvbi5D' +
-        'YWxjdWxhdGlvblJlY29yZDABEj0KA1N1bRIaLmNhbGN1bGF0aW9uLk51bWJlclJlcXVlc3QaGC5jYWxjdWxhdGlvbi5TdW1SZXNw' +
-        'b25zZSgBEkQKDkJhdGNoQ2FsY3VsYXRlEhYuY2FsY3VsYXRpb24uQmF0Y2hJdGVtGhguY2FsY3VsYXRpb24uQmF0Y2hSZXN1bHQo' +
-        'ARJWChFSZWFsdGltZUNhbGN1bGF0ZRIdLmNhbGN1bGF0aW9uLkNhbGN1bGF0ZVJlcXVlc3QaHi5jYWxjdWxhdGlvbi5DYWxjdWxh' +
-        'dGVSZXNwb25zZSgBMAESUQoRVHJhbnNmb3JtUGlwZWxpbmUSGi5jYWxjdWxhdGlvbi5UcmFuc2Zvcm1TdGVwGhwuY2FsY3VsYXRp' +
-        'b24uVHJhbnNmb3JtUmVzdWx0KAEwAUIUWhIuL2hlbGxvV29ybGQ7cHJvdG9iBnByb3RvMw==';
+        'aWRlUmVzcG9uc2USQwoOTm90SW1wbGVtZW50ZWQSFy5jYWxjdWxhdGlvbi5BZGRSZXF1ZXN0GhguY2FsY3VsYXRpb24uQWRkUmVz' +
+        'cG9uc2USSQoJRmlib25hY2NpEh0uY2FsY3VsYXRpb24uRmlib25hY2NpUmVxdWVzdBobLmNhbGN1bGF0aW9uLk51bWJlclJlc3Bv' +
+        'bnNlMAESUAoLTGlzdEhpc3RvcnkSHy5jYWxjdWxhdGlvbi5MaXN0SGlzdG9yeVJlcXVlc3QaHi5jYWxjdWxhdGlvbi5DYWxjdWxh' +
+        'dGlvblJlY29yZDABEj0KA1N1bRIaLmNhbGN1bGF0aW9uLk51bWJlclJlcXVlc3QaGC5jYWxjdWxhdGlvbi5TdW1SZXNwb25zZSgB' +
+        'EkQKDkJhdGNoQ2FsY3VsYXRlEhYuY2FsY3VsYXRpb24uQmF0Y2hJdGVtGhguY2FsY3VsYXRpb24uQmF0Y2hSZXN1bHQoARJWChFS' +
+        'ZWFsdGltZUNhbGN1bGF0ZRIdLmNhbGN1bGF0aW9uLkNhbGN1bGF0ZVJlcXVlc3QaHi5jYWxjdWxhdGlvbi5DYWxjdWxhdGVSZXNw' +
+        'b25zZSgBMAESUQoRVHJhbnNmb3JtUGlwZWxpbmUSGi5jYWxjdWxhdGlvbi5UcmFuc2Zvcm1TdGVwGhwuY2FsY3VsYXRpb24uVHJh' +
+        'bnNmb3JtUmVzdWx0KAEwAUIUWhIuL2hlbGxvV29ybGQ7cHJvdG9iBnByb3RvMw==';
 if (!addFileDescriptorSuccess) {
   addFileDescriptorSuccess = addFileDescriptor(DESC_BASE64);
 }
@@ -3555,6 +3556,15 @@ export namespace calculation {
       responseSerialize:   (msg: calculation.IDivideResponse): buffer.Buffer  => buffer.from(calculation.DivideResponse.encode(msg)),
       responseDeserialize: (bytes: buffer.Buffer | ArrayBufferLike): calculation.IDivideResponse => calculation.DivideResponse.decode(bytes as ArrayBuffer)!
     },
+    NotImplemented: {
+      path: '/calculation.CalculationService/NotImplemented',
+      requestStream: false,
+      responseStream: false,
+      requestSerialize:    (msg: calculation.IAddRequest): buffer.Buffer   => buffer.from(calculation.AddRequest.encode(msg)),
+      requestDeserialize:  (bytes: buffer.Buffer | ArrayBufferLike): calculation.IAddRequest => calculation.AddRequest.decode(bytes as ArrayBuffer)!,
+      responseSerialize:   (msg: calculation.IAddResponse): buffer.Buffer  => buffer.from(calculation.AddResponse.encode(msg)),
+      responseDeserialize: (bytes: buffer.Buffer | ArrayBufferLike): calculation.IAddResponse => calculation.AddResponse.decode(bytes as ArrayBuffer)!
+    },
     Fibonacci: {
       path: '/calculation.CalculationService/Fibonacci',
       requestStream: false,
@@ -3688,6 +3698,23 @@ export namespace calculation {
       callback?: grpc_1.requestCallback<calculation.DivideResponse>
     ): grpc_1.ClientUnaryCall {
       return super.Divide(request, metaOrCb, callback);
+    }
+
+    NotImplemented(
+      request: calculation.IAddRequest,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    NotImplemented(
+      request: calculation.IAddRequest,
+      metadata: grpc_1.Metadata,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    NotImplemented(
+      request: calculation.IAddRequest,
+      metaOrCb: grpc_1.Metadata | grpc_1.requestCallback<calculation.AddResponse>,
+      callback?: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall {
+      return super.NotImplemented(request, metaOrCb, callback);
     }
 
     Fibonacci(

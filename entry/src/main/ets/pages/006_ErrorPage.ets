@@ -1,6 +1,7 @@
 /**
  * 006 错误与状态码：INVALID_ARGUMENT、UNIMPLEMENTED、UNAVAILABLE，
  * 以及"RPC 成功但业务失败"的区别。
+ * 全部通过 turbo-trans-protobuf 生成的 calculation.CalculationServiceClient 调用。
  */
 
 import { grpc } from '@ohos/grpc';
@@ -8,7 +9,6 @@ import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 import { DemoKit, LogBuffer } from '../utils/DemoKit';
 import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
 import { Theme } from '../components/DemoTheme';
-import buffer from '@ohos.buffer';
 
 @Entry
 @Component
@@ -107,19 +107,17 @@ struct ErrorPage {
     call.end();
   }
 
-  // 4. 调用不存在的方法
+  // 4. 调用服务端未实现的方法（proto 中声明、服务端未实现 → UNIMPLEMENTED）
   private runUnimplemented(): void {
     const c = this.start();
-    this.log('【/calculation.CalculationService/NotFound】不存在的方法');
-    c.makeUnaryRequest(
-      '/calculation.CalculationService/NotFound',
-      (msg: calculation.AddRequest): buffer.Buffer => buffer.from(calculation.AddRequest.encode(msg)),
-      (bytes: buffer.Buffer | ArrayBufferLike): calculation.AddResponse =>
-        calculation.AddResponse.decode(bytes as ArrayBuffer)!,
-      new calculation.AddRequest({ num1: 1, num2: 2 }),
-      new grpc.Metadata(),
-      (err: grpc.ServiceError | null) => {
-        this.report('结果', err);
+    this.log('【NotImplemented】proto 中声明、服务端未实现的方法');
+    c.NotImplemented(new calculation.AddRequest({ num1: 1, num2: 2 }),
+      (err: grpc.ServiceError | null, resp: calculation.AddResponse | undefined) => {
+        if (err) {
+          this.log(`  回调: ✗ ${DemoKit.errText(err)}`);
+        } else {
+          this.log(`  回调: ✓ ${resp?.expression}`);
+        }
         this.done();
       });
   }
@@ -150,7 +148,7 @@ struct ErrorPage {
         symbol: $r('sys.symbol.info_circle'), tint: Theme.purple, run: () => {
           this.runAppError();
         } },
-      { title: 'UNIMPLEMENTED', subtitle: '调用不存在的方法 /CalculationService/NotFound',
+      { title: 'UNIMPLEMENTED', subtitle: 'NotImplemented：proto 中已声明，但服务端未实现',
         symbol: $r('sys.symbol.ellipsis_circle'), tint: Theme.indigo, run: () => {
           this.runUnimplemented();
         } },

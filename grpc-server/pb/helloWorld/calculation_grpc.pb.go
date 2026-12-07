@@ -23,6 +23,7 @@ const (
 	CalculationService_Subtract_FullMethodName          = "/calculation.CalculationService/Subtract"
 	CalculationService_Multiply_FullMethodName          = "/calculation.CalculationService/Multiply"
 	CalculationService_Divide_FullMethodName            = "/calculation.CalculationService/Divide"
+	CalculationService_NotImplemented_FullMethodName    = "/calculation.CalculationService/NotImplemented"
 	CalculationService_Fibonacci_FullMethodName         = "/calculation.CalculationService/Fibonacci"
 	CalculationService_ListHistory_FullMethodName       = "/calculation.CalculationService/ListHistory"
 	CalculationService_Sum_FullMethodName               = "/calculation.CalculationService/Sum"
@@ -46,6 +47,8 @@ type CalculationServiceClient interface {
 	Subtract(ctx context.Context, in *SubtractRequest, opts ...grpc.CallOption) (*SubtractResponse, error)
 	Multiply(ctx context.Context, in *MultiplyRequest, opts ...grpc.CallOption) (*MultiplyResponse, error)
 	Divide(ctx context.Context, in *DivideRequest, opts ...grpc.CallOption) (*DivideResponse, error)
+	// 服务端故意不实现的方法：客户端按生成代码正常调用，服务端返回 UNIMPLEMENTED
+	NotImplemented(ctx context.Context, in *AddRequest, opts ...grpc.CallOption) (*AddResponse, error)
 	// ── 服务端流 (Server Streaming) ──────────────────────
 	// 客户端发一个请求，服务端返回一个流
 	// 场景：生成斐波那契数列的前 N 项
@@ -108,6 +111,16 @@ func (c *calculationServiceClient) Divide(ctx context.Context, in *DivideRequest
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DivideResponse)
 	err := c.cc.Invoke(ctx, CalculationService_Divide_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *calculationServiceClient) NotImplemented(ctx context.Context, in *AddRequest, opts ...grpc.CallOption) (*AddResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddResponse)
+	err := c.cc.Invoke(ctx, CalculationService_NotImplemented_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -219,6 +232,8 @@ type CalculationServiceServer interface {
 	Subtract(context.Context, *SubtractRequest) (*SubtractResponse, error)
 	Multiply(context.Context, *MultiplyRequest) (*MultiplyResponse, error)
 	Divide(context.Context, *DivideRequest) (*DivideResponse, error)
+	// 服务端故意不实现的方法：客户端按生成代码正常调用，服务端返回 UNIMPLEMENTED
+	NotImplemented(context.Context, *AddRequest) (*AddResponse, error)
 	// ── 服务端流 (Server Streaming) ──────────────────────
 	// 客户端发一个请求，服务端返回一个流
 	// 场景：生成斐波那契数列的前 N 项
@@ -258,6 +273,9 @@ func (UnimplementedCalculationServiceServer) Multiply(context.Context, *Multiply
 }
 func (UnimplementedCalculationServiceServer) Divide(context.Context, *DivideRequest) (*DivideResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Divide not implemented")
+}
+func (UnimplementedCalculationServiceServer) NotImplemented(context.Context, *AddRequest) (*AddResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method NotImplemented not implemented")
 }
 func (UnimplementedCalculationServiceServer) Fibonacci(*FibonacciRequest, grpc.ServerStreamingServer[NumberResponse]) error {
 	return status.Error(codes.Unimplemented, "method Fibonacci not implemented")
@@ -370,6 +388,24 @@ func _CalculationService_Divide_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CalculationService_NotImplemented_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CalculationServiceServer).NotImplemented(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CalculationService_NotImplemented_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CalculationServiceServer).NotImplemented(ctx, req.(*AddRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CalculationService_Fibonacci_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(FibonacciRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -442,6 +478,10 @@ var CalculationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Divide",
 			Handler:    _CalculationService_Divide_Handler,
+		},
+		{
+			MethodName: "NotImplemented",
+			Handler:    _CalculationService_NotImplemented_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

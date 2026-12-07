@@ -50,7 +50,7 @@ devecocli build --build-mode release
 | 003 服务端流 | `metadata → data → status → end` 事件序列、暂停模式 `read()`、中途 `cancel()` |
 | 004 客户端流 | `write()` 回调、`finish` 事件、`BatchCalculate`、空流、发送中取消 |
 | 005 双向流 | 边发边收、定时发送、ping-pong 逐条交互 |
-| 006 错误与状态码 | `INVALID_ARGUMENT`、流中途出错、业务级错误、`UNIMPLEMENTED`、`UNAVAILABLE` |
+| 006 错误与状态码 | `INVALID_ARGUMENT`、流中途出错、业务级错误、`UNIMPLEMENTED`（proto 中声明、服务端未实现的 `NotImplemented`）、`UNAVAILABLE` |
 | 007 超时与取消 | deadline（`DEADLINE_EXCEEDED`）、`cancel()`（`CANCELLED`）、服务不可达（`UNAVAILABLE`） |
 | 008 通道状态与 TLS | 连接状态轮询、`waitForReady()`、TCP/TLS 握手不匹配、通道选项 |
 | 009 并发调用 | 同一 channel 上并发一元 / 服务端流 / 双向流 |
@@ -73,14 +73,14 @@ const tlsClient = new calculation.CalculationServiceClient(
   grpc.credentials.createSsl(serverCertPemBuffer),
   { 'grpc.ssl_target_name_override': 'localhost' });
 
-// 一元（回调风格；第 2/3 个参数为 Metadata 与 CallOptions，与 grpc-node 相同）
-client.Add({ num1: 10, num2: 32 }, (err, resp) => { /* err.code / err.details */ });
+// 一元：生成的方法有 (request, callback) 和 (request, metadata, callback) 两种重载
+client.Add(new calculation.AddRequest({ num1: 10, num2: 32 }), (err, resp) => { /* err.code / err.details */ });
 const md = new grpc.Metadata();
 md.set('x-request-id', 'req-1');
-client.Subtract({ num1: 42, num2: 7 }, md, { deadline: 2000 }, (err, resp) => { /* ... */ });
+client.Subtract(new calculation.SubtractRequest({ num1: 42, num2: 7 }), md, (err, resp) => { /* ... */ });
 
-// 服务端流（流式方法可直接传 CallOptions）
-const fib = client.Fibonacci({ count: 10 }, { deadline: 5000 });
+// 服务端流（第二个参数可以是 CallOptions）
+const fib = client.Fibonacci(new calculation.FibonacciRequest({ count: 10 }), { deadline: 5000 });
 fib.on('metadata', (md) => { /* 响应头 */ });
 fib.on('data', (msg) => { /* ... */ });
 fib.on('status', (st) => { /* st.code / st.details / st.metadata（trailer）*/ });
@@ -101,6 +101,17 @@ rt.end();
 client.close();
 ```
 
+生成客户端各方法的重载（以 `calculation.ets` 为准，演示页只用这些方法）：
+
+| 模式 | 重载 |
+| --- | --- |
+| 一元 | `(request, callback)`、`(request, metadata, callback)` |
+| 服务端流 | `(request, options?)`、`(request, metadata, options?)` |
+| 客户端流 | `(callback)`、`(metadata, callback)`、`(options, callback)`、`(metadata, options, callback)` |
+| 双向流 | `(options?)`、`(metadata, options?)` |
+
+请求消息既可以是生成的消息类实例（如 `new calculation.AddRequest({ num1: 1 })`），也可以是对应接口的普通对象（如 `{ num1: 1 }`）。
+
 提供的接口（上游客户端部分）：
 
 - `credentials`：`createInsecure` / `createSsl` / `createFromSecureContext` / `createFromMetadataGenerator` / `createFromGoogleCredential` / `createEmpty` / `combineChannelCredentials` / `combineCallCredentials`
@@ -120,14 +131,14 @@ client.close();
 - 读背压：只读/双向流按 Node.js `Readable` 语义工作——挂 `data` 监听进入流动模式；`read()` 为暂停模式；未消费的消息最多缓冲 16 条，随后停止从网络拉取。
 - `getAuthContext()`：所有调用对象均可取，TLS 通道上返回 `{ transportSecurityType: 'ssl' }`，最终状态到达后始终可用。
 - 通道选项：所有 `grpc.*` 前缀、值为字符串或整数的选项按名称透传给 C core（如 `grpc.max_receive_message_length`、`grpc.keepalive_time_ms`、`grpc.default_authority`），C core 忽略未知的名称；`grpc-node.*` 仅存在于上游纯 JS 实现，此处忽略。
-- deadline：所有方法均通过 `CallOptions.deadline`（相对毫秒数或 `Date`）设置，如 `client.Subtract(req, metadata, { deadline: 2000 }, callback)`。
+- deadline：通过 `CallOptions.deadline`（相对毫秒数或 `Date`）设置，流式方法的重载直接接收，如 `client.Fibonacci(req, { deadline: 1000 })`、`client.Sum(metadata, { deadline: 1000 }, callback)`。生成器为一元方法生成的重载不含 `options` 参数；一元调用需要 deadline 时，使用 `Client` 的底层接口 `client.makeUnaryRequest(path, serialize, deserialize, request, metadata, options, callback)`。
 - `load` / `loadObject` 为抛错桩（与上游相同），消息代码在构建期生成并通过 `loadPackageDefinition` 加载。
 
 ## Protobuf 转换方案（turbo-trans-protobuf + gRPC 插件）
 
 构建期自动生成，无需手工维护序列化代码：
 
-1. proto 文件放入 `entry/src/main/ets/turbo-trans-protobuf-generated/`（当前为 `calculation.proto`，10 个 RPC 覆盖四种模式）。
+1. proto 文件放入 `entry/src/main/ets/turbo-trans-protobuf-generated/`（当前为 `calculation.proto`，11 个 RPC 覆盖四种模式，其中 `NotImplemented` 在服务端故意不实现，用于演示 `UNIMPLEMENTED`）。
 2. 根 `hvigorfile.ts` 注册 `turboTransProtobufPlugin`（依赖 `@hadss/turbo-trans-protobuf-plugin`，见 `hvigor/hvigor-config.json5`）。
 3. gRPC 插件二进制随仓库携带于 `tools/protoc-gen-ArkTS/`，`hvigorfile.ts` 构建前自动部署到 `.hvigor/cache/protoc-gen-ArkTS/`（protoc 与 ArkTS 基础插件由 turbo 插件自动下载）。
 4. 生成 `calculation.ets`：ArkTS 消息类 + `serviceDef` + **grpc-node 风格 `CalculationServiceClient`**，其导入契约即本库：
