@@ -21,6 +21,64 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type TransformType int32
+
+const (
+	TransformType_TRANSFORM_UNSPECIFIED TransformType = 0
+	TransformType_TRANSFORM_MULTIPLY    TransformType = 1 // 乘以 param
+	TransformType_TRANSFORM_ADD         TransformType = 2 // 加上 param
+	TransformType_TRANSFORM_POWER       TransformType = 3 // param 次幂
+	TransformType_TRANSFORM_SQRT        TransformType = 4 // 开方（忽略 param）
+	TransformType_TRANSFORM_ABS         TransformType = 5 // 绝对值（忽略 param）
+)
+
+// Enum value maps for TransformType.
+var (
+	TransformType_name = map[int32]string{
+		0: "TRANSFORM_UNSPECIFIED",
+		1: "TRANSFORM_MULTIPLY",
+		2: "TRANSFORM_ADD",
+		3: "TRANSFORM_POWER",
+		4: "TRANSFORM_SQRT",
+		5: "TRANSFORM_ABS",
+	}
+	TransformType_value = map[string]int32{
+		"TRANSFORM_UNSPECIFIED": 0,
+		"TRANSFORM_MULTIPLY":    1,
+		"TRANSFORM_ADD":         2,
+		"TRANSFORM_POWER":       3,
+		"TRANSFORM_SQRT":        4,
+		"TRANSFORM_ABS":         5,
+	}
+)
+
+func (x TransformType) Enum() *TransformType {
+	p := new(TransformType)
+	*p = x
+	return p
+}
+
+func (x TransformType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TransformType) Descriptor() protoreflect.EnumDescriptor {
+	return file_calculation_proto_enumTypes[0].Descriptor()
+}
+
+func (TransformType) Type() protoreflect.EnumType {
+	return &file_calculation_proto_enumTypes[0]
+}
+
+func (x TransformType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TransformType.Descriptor instead.
+func (TransformType) EnumDescriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{0}
+}
+
 type AddRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Num1          float64                `protobuf:"fixed64,1,opt,name=num1,proto3" json:"num1,omitempty"`
@@ -76,6 +134,7 @@ func (x *AddRequest) GetNum2() float64 {
 type AddResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Result        float64                `protobuf:"fixed64,1,opt,name=result,proto3" json:"result,omitempty"`
+	Expression    string                 `protobuf:"bytes,2,opt,name=expression,proto3" json:"expression,omitempty"` // e.g. "3 + 5 = 8"
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -115,6 +174,13 @@ func (x *AddResponse) GetResult() float64 {
 		return x.Result
 	}
 	return 0
+}
+
+func (x *AddResponse) GetExpression() string {
+	if x != nil {
+		return x.Expression
+	}
+	return ""
 }
 
 type SubtractRequest struct {
@@ -172,6 +238,7 @@ func (x *SubtractRequest) GetNum2() float64 {
 type SubtractResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Result        float64                `protobuf:"fixed64,1,opt,name=result,proto3" json:"result,omitempty"`
+	Expression    string                 `protobuf:"bytes,2,opt,name=expression,proto3" json:"expression,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -213,6 +280,1029 @@ func (x *SubtractResponse) GetResult() float64 {
 	return 0
 }
 
+func (x *SubtractResponse) GetExpression() string {
+	if x != nil {
+		return x.Expression
+	}
+	return ""
+}
+
+type MultiplyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Num1          float64                `protobuf:"fixed64,1,opt,name=num1,proto3" json:"num1,omitempty"`
+	Num2          float64                `protobuf:"fixed64,2,opt,name=num2,proto3" json:"num2,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MultiplyRequest) Reset() {
+	*x = MultiplyRequest{}
+	mi := &file_calculation_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MultiplyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MultiplyRequest) ProtoMessage() {}
+
+func (x *MultiplyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MultiplyRequest.ProtoReflect.Descriptor instead.
+func (*MultiplyRequest) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *MultiplyRequest) GetNum1() float64 {
+	if x != nil {
+		return x.Num1
+	}
+	return 0
+}
+
+func (x *MultiplyRequest) GetNum2() float64 {
+	if x != nil {
+		return x.Num2
+	}
+	return 0
+}
+
+type MultiplyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Result        float64                `protobuf:"fixed64,1,opt,name=result,proto3" json:"result,omitempty"`
+	Expression    string                 `protobuf:"bytes,2,opt,name=expression,proto3" json:"expression,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MultiplyResponse) Reset() {
+	*x = MultiplyResponse{}
+	mi := &file_calculation_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MultiplyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MultiplyResponse) ProtoMessage() {}
+
+func (x *MultiplyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MultiplyResponse.ProtoReflect.Descriptor instead.
+func (*MultiplyResponse) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *MultiplyResponse) GetResult() float64 {
+	if x != nil {
+		return x.Result
+	}
+	return 0
+}
+
+func (x *MultiplyResponse) GetExpression() string {
+	if x != nil {
+		return x.Expression
+	}
+	return ""
+}
+
+type DivideRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Num1          float64                `protobuf:"fixed64,1,opt,name=num1,proto3" json:"num1,omitempty"`
+	Num2          float64                `protobuf:"fixed64,2,opt,name=num2,proto3" json:"num2,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DivideRequest) Reset() {
+	*x = DivideRequest{}
+	mi := &file_calculation_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DivideRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DivideRequest) ProtoMessage() {}
+
+func (x *DivideRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DivideRequest.ProtoReflect.Descriptor instead.
+func (*DivideRequest) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DivideRequest) GetNum1() float64 {
+	if x != nil {
+		return x.Num1
+	}
+	return 0
+}
+
+func (x *DivideRequest) GetNum2() float64 {
+	if x != nil {
+		return x.Num2
+	}
+	return 0
+}
+
+type DivideResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Result        float64                `protobuf:"fixed64,1,opt,name=result,proto3" json:"result,omitempty"`
+	Expression    string                 `protobuf:"bytes,2,opt,name=expression,proto3" json:"expression,omitempty"`
+	DividedByZero bool                   `protobuf:"varint,3,opt,name=divided_by_zero,json=dividedByZero,proto3" json:"divided_by_zero,omitempty"` // 除零标记
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DivideResponse) Reset() {
+	*x = DivideResponse{}
+	mi := &file_calculation_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DivideResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DivideResponse) ProtoMessage() {}
+
+func (x *DivideResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DivideResponse.ProtoReflect.Descriptor instead.
+func (*DivideResponse) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *DivideResponse) GetResult() float64 {
+	if x != nil {
+		return x.Result
+	}
+	return 0
+}
+
+func (x *DivideResponse) GetExpression() string {
+	if x != nil {
+		return x.Expression
+	}
+	return ""
+}
+
+func (x *DivideResponse) GetDividedByZero() bool {
+	if x != nil {
+		return x.DividedByZero
+	}
+	return false
+}
+
+// Fibonacci 请求
+type FibonacciRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Count         int32                  `protobuf:"varint,1,opt,name=count,proto3" json:"count,omitempty"` // 返回前 N 项
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FibonacciRequest) Reset() {
+	*x = FibonacciRequest{}
+	mi := &file_calculation_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FibonacciRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FibonacciRequest) ProtoMessage() {}
+
+func (x *FibonacciRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FibonacciRequest.ProtoReflect.Descriptor instead.
+func (*FibonacciRequest) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *FibonacciRequest) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+// 通用数字响应（服务端流逐条返回）
+type NumberResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Index         int64                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`  // 序号
+	Value         float64                `protobuf:"fixed64,2,opt,name=value,proto3" json:"value,omitempty"` // 值
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NumberResponse) Reset() {
+	*x = NumberResponse{}
+	mi := &file_calculation_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NumberResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NumberResponse) ProtoMessage() {}
+
+func (x *NumberResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NumberResponse.ProtoReflect.Descriptor instead.
+func (*NumberResponse) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *NumberResponse) GetIndex() int64 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *NumberResponse) GetValue() float64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
+// 历史记录查询请求
+type ListHistoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`        // 最多返回条数
+	Operation     string                 `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"` // 可选：按操作类型筛选，如 "Add"、"Subtract"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListHistoryRequest) Reset() {
+	*x = ListHistoryRequest{}
+	mi := &file_calculation_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListHistoryRequest) ProtoMessage() {}
+
+func (x *ListHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListHistoryRequest.ProtoReflect.Descriptor instead.
+func (*ListHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListHistoryRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListHistoryRequest) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+// 历史计算记录（服务端流逐条返回）
+type CalculationRecord struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Operation     string                 `protobuf:"bytes,1,opt,name=operation,proto3" json:"operation,omitempty"` // 操作名
+	Num1          float64                `protobuf:"fixed64,2,opt,name=num1,proto3" json:"num1,omitempty"`
+	Num2          float64                `protobuf:"fixed64,3,opt,name=num2,proto3" json:"num2,omitempty"`
+	Result        float64                `protobuf:"fixed64,4,opt,name=result,proto3" json:"result,omitempty"`
+	Timestamp     int64                  `protobuf:"varint,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"` // Unix 时间戳
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CalculationRecord) Reset() {
+	*x = CalculationRecord{}
+	mi := &file_calculation_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CalculationRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CalculationRecord) ProtoMessage() {}
+
+func (x *CalculationRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CalculationRecord.ProtoReflect.Descriptor instead.
+func (*CalculationRecord) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CalculationRecord) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *CalculationRecord) GetNum1() float64 {
+	if x != nil {
+		return x.Num1
+	}
+	return 0
+}
+
+func (x *CalculationRecord) GetNum2() float64 {
+	if x != nil {
+		return x.Num2
+	}
+	return 0
+}
+
+func (x *CalculationRecord) GetResult() float64 {
+	if x != nil {
+		return x.Result
+	}
+	return 0
+}
+
+func (x *CalculationRecord) GetTimestamp() int64 {
+	if x != nil {
+		return x.Timestamp
+	}
+	return 0
+}
+
+// 客户端流式发送单个数字
+type NumberRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         float64                `protobuf:"fixed64,1,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NumberRequest) Reset() {
+	*x = NumberRequest{}
+	mi := &file_calculation_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NumberRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NumberRequest) ProtoMessage() {}
+
+func (x *NumberRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NumberRequest.ProtoReflect.Descriptor instead.
+func (*NumberRequest) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *NumberRequest) GetValue() float64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
+// 求和结果
+type SumResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Total         float64                `protobuf:"fixed64,1,opt,name=total,proto3" json:"total,omitempty"`
+	Count         int32                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`      // 收到了多少个数
+	Average       float64                `protobuf:"fixed64,3,opt,name=average,proto3" json:"average,omitempty"` // 平均值
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SumResponse) Reset() {
+	*x = SumResponse{}
+	mi := &file_calculation_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SumResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SumResponse) ProtoMessage() {}
+
+func (x *SumResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SumResponse.ProtoReflect.Descriptor instead.
+func (*SumResponse) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SumResponse) GetTotal() float64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *SumResponse) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *SumResponse) GetAverage() float64 {
+	if x != nil {
+		return x.Average
+	}
+	return 0
+}
+
+// 批量计算项
+type BatchItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Operation     string                 `protobuf:"bytes,1,opt,name=operation,proto3" json:"operation,omitempty"` // "Add" / "Subtract" / "Multiply" / "Divide"
+	Num1          float64                `protobuf:"fixed64,2,opt,name=num1,proto3" json:"num1,omitempty"`
+	Num2          float64                `protobuf:"fixed64,3,opt,name=num2,proto3" json:"num2,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchItem) Reset() {
+	*x = BatchItem{}
+	mi := &file_calculation_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchItem) ProtoMessage() {}
+
+func (x *BatchItem) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchItem.ProtoReflect.Descriptor instead.
+func (*BatchItem) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *BatchItem) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *BatchItem) GetNum1() float64 {
+	if x != nil {
+		return x.Num1
+	}
+	return 0
+}
+
+func (x *BatchItem) GetNum2() float64 {
+	if x != nil {
+		return x.Num2
+	}
+	return 0
+}
+
+// 批量计算结果
+type BatchResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*BatchResultItem     `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	SuccessCount  int32                  `protobuf:"varint,2,opt,name=success_count,json=successCount,proto3" json:"success_count,omitempty"`
+	ErrorCount    int32                  `protobuf:"varint,3,opt,name=error_count,json=errorCount,proto3" json:"error_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchResult) Reset() {
+	*x = BatchResult{}
+	mi := &file_calculation_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchResult) ProtoMessage() {}
+
+func (x *BatchResult) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchResult.ProtoReflect.Descriptor instead.
+func (*BatchResult) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *BatchResult) GetItems() []*BatchResultItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *BatchResult) GetSuccessCount() int32 {
+	if x != nil {
+		return x.SuccessCount
+	}
+	return 0
+}
+
+func (x *BatchResult) GetErrorCount() int32 {
+	if x != nil {
+		return x.ErrorCount
+	}
+	return 0
+}
+
+type BatchResultItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Operation     string                 `protobuf:"bytes,1,opt,name=operation,proto3" json:"operation,omitempty"`
+	Num1          float64                `protobuf:"fixed64,2,opt,name=num1,proto3" json:"num1,omitempty"`
+	Num2          float64                `protobuf:"fixed64,3,opt,name=num2,proto3" json:"num2,omitempty"`
+	Result        float64                `protobuf:"fixed64,4,opt,name=result,proto3" json:"result,omitempty"`
+	Success       bool                   `protobuf:"varint,5,opt,name=success,proto3" json:"success,omitempty"`
+	ErrorMessage  string                 `protobuf:"bytes,6,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchResultItem) Reset() {
+	*x = BatchResultItem{}
+	mi := &file_calculation_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchResultItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchResultItem) ProtoMessage() {}
+
+func (x *BatchResultItem) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchResultItem.ProtoReflect.Descriptor instead.
+func (*BatchResultItem) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *BatchResultItem) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *BatchResultItem) GetNum1() float64 {
+	if x != nil {
+		return x.Num1
+	}
+	return 0
+}
+
+func (x *BatchResultItem) GetNum2() float64 {
+	if x != nil {
+		return x.Num2
+	}
+	return 0
+}
+
+func (x *BatchResultItem) GetResult() float64 {
+	if x != nil {
+		return x.Result
+	}
+	return 0
+}
+
+func (x *BatchResultItem) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *BatchResultItem) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+// 实时计算请求
+type CalculateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Expression    string                 `protobuf:"bytes,1,opt,name=expression,proto3" json:"expression,omitempty"`                // 如 "3 + 5 * 2"
+	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // 客户端自定义 ID，用于匹配请求和响应
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CalculateRequest) Reset() {
+	*x = CalculateRequest{}
+	mi := &file_calculation_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CalculateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CalculateRequest) ProtoMessage() {}
+
+func (x *CalculateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CalculateRequest.ProtoReflect.Descriptor instead.
+func (*CalculateRequest) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *CalculateRequest) GetExpression() string {
+	if x != nil {
+		return x.Expression
+	}
+	return ""
+}
+
+func (x *CalculateRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+// 实时计算响应
+type CalculateResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	RequestId        string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // 对应请求的 ID
+	Result           float64                `protobuf:"fixed64,2,opt,name=result,proto3" json:"result,omitempty"`
+	ParsedExpression string                 `protobuf:"bytes,3,opt,name=parsed_expression,json=parsedExpression,proto3" json:"parsed_expression,omitempty"` // 解析后的表达式
+	Success          bool                   `protobuf:"varint,4,opt,name=success,proto3" json:"success,omitempty"`
+	ErrorMessage     string                 `protobuf:"bytes,5,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *CalculateResponse) Reset() {
+	*x = CalculateResponse{}
+	mi := &file_calculation_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CalculateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CalculateResponse) ProtoMessage() {}
+
+func (x *CalculateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CalculateResponse.ProtoReflect.Descriptor instead.
+func (*CalculateResponse) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *CalculateResponse) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *CalculateResponse) GetResult() float64 {
+	if x != nil {
+		return x.Result
+	}
+	return 0
+}
+
+func (x *CalculateResponse) GetParsedExpression() string {
+	if x != nil {
+		return x.ParsedExpression
+	}
+	return ""
+}
+
+func (x *CalculateResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *CalculateResponse) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+// 管道变换步骤
+type TransformStep struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Input         float64                `protobuf:"fixed64,1,opt,name=input,proto3" json:"input,omitempty"`
+	Type          TransformType          `protobuf:"varint,2,opt,name=type,proto3,enum=calculation.TransformType" json:"type,omitempty"`
+	Param         float64                `protobuf:"fixed64,3,opt,name=param,proto3" json:"param,omitempty"` // 变换参数，如乘以多少、加多少
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransformStep) Reset() {
+	*x = TransformStep{}
+	mi := &file_calculation_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransformStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransformStep) ProtoMessage() {}
+
+func (x *TransformStep) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransformStep.ProtoReflect.Descriptor instead.
+func (*TransformStep) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *TransformStep) GetInput() float64 {
+	if x != nil {
+		return x.Input
+	}
+	return 0
+}
+
+func (x *TransformStep) GetType() TransformType {
+	if x != nil {
+		return x.Type
+	}
+	return TransformType_TRANSFORM_UNSPECIFIED
+}
+
+func (x *TransformStep) GetParam() float64 {
+	if x != nil {
+		return x.Param
+	}
+	return 0
+}
+
+// 管道变换结果
+type TransformResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Input         float64                `protobuf:"fixed64,1,opt,name=input,proto3" json:"input,omitempty"`
+	Output        float64                `protobuf:"fixed64,2,opt,name=output,proto3" json:"output,omitempty"`
+	Type          TransformType          `protobuf:"varint,3,opt,name=type,proto3,enum=calculation.TransformType" json:"type,omitempty"`
+	StepIndex     int32                  `protobuf:"varint,4,opt,name=step_index,json=stepIndex,proto3" json:"step_index,omitempty"` // 第几步
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransformResult) Reset() {
+	*x = TransformResult{}
+	mi := &file_calculation_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransformResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransformResult) ProtoMessage() {}
+
+func (x *TransformResult) ProtoReflect() protoreflect.Message {
+	mi := &file_calculation_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransformResult.ProtoReflect.Descriptor instead.
+func (*TransformResult) Descriptor() ([]byte, []int) {
+	return file_calculation_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *TransformResult) GetInput() float64 {
+	if x != nil {
+		return x.Input
+	}
+	return 0
+}
+
+func (x *TransformResult) GetOutput() float64 {
+	if x != nil {
+		return x.Output
+	}
+	return 0
+}
+
+func (x *TransformResult) GetType() TransformType {
+	if x != nil {
+		return x.Type
+	}
+	return TransformType_TRANSFORM_UNSPECIFIED
+}
+
+func (x *TransformResult) GetStepIndex() int32 {
+	if x != nil {
+		return x.StepIndex
+	}
+	return 0
+}
+
 var File_calculation_proto protoreflect.FileDescriptor
 
 const file_calculation_proto_rawDesc = "" +
@@ -221,17 +1311,114 @@ const file_calculation_proto_rawDesc = "" +
 	"\n" +
 	"AddRequest\x12\x12\n" +
 	"\x04num1\x18\x01 \x01(\x01R\x04num1\x12\x12\n" +
-	"\x04num2\x18\x02 \x01(\x01R\x04num2\"%\n" +
+	"\x04num2\x18\x02 \x01(\x01R\x04num2\"E\n" +
 	"\vAddResponse\x12\x16\n" +
-	"\x06result\x18\x01 \x01(\x01R\x06result\"9\n" +
+	"\x06result\x18\x01 \x01(\x01R\x06result\x12\x1e\n" +
+	"\n" +
+	"expression\x18\x02 \x01(\tR\n" +
+	"expression\"9\n" +
 	"\x0fSubtractRequest\x12\x12\n" +
 	"\x04num1\x18\x01 \x01(\x01R\x04num1\x12\x12\n" +
-	"\x04num2\x18\x02 \x01(\x01R\x04num2\"*\n" +
+	"\x04num2\x18\x02 \x01(\x01R\x04num2\"J\n" +
 	"\x10SubtractResponse\x12\x16\n" +
-	"\x06result\x18\x01 \x01(\x01R\x06result2\x97\x01\n" +
+	"\x06result\x18\x01 \x01(\x01R\x06result\x12\x1e\n" +
+	"\n" +
+	"expression\x18\x02 \x01(\tR\n" +
+	"expression\"9\n" +
+	"\x0fMultiplyRequest\x12\x12\n" +
+	"\x04num1\x18\x01 \x01(\x01R\x04num1\x12\x12\n" +
+	"\x04num2\x18\x02 \x01(\x01R\x04num2\"J\n" +
+	"\x10MultiplyResponse\x12\x16\n" +
+	"\x06result\x18\x01 \x01(\x01R\x06result\x12\x1e\n" +
+	"\n" +
+	"expression\x18\x02 \x01(\tR\n" +
+	"expression\"7\n" +
+	"\rDivideRequest\x12\x12\n" +
+	"\x04num1\x18\x01 \x01(\x01R\x04num1\x12\x12\n" +
+	"\x04num2\x18\x02 \x01(\x01R\x04num2\"p\n" +
+	"\x0eDivideResponse\x12\x16\n" +
+	"\x06result\x18\x01 \x01(\x01R\x06result\x12\x1e\n" +
+	"\n" +
+	"expression\x18\x02 \x01(\tR\n" +
+	"expression\x12&\n" +
+	"\x0fdivided_by_zero\x18\x03 \x01(\bR\rdividedByZero\"(\n" +
+	"\x10FibonacciRequest\x12\x14\n" +
+	"\x05count\x18\x01 \x01(\x05R\x05count\"<\n" +
+	"\x0eNumberResponse\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\x03R\x05index\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\"H\n" +
+	"\x12ListHistoryRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12\x1c\n" +
+	"\toperation\x18\x02 \x01(\tR\toperation\"\x8f\x01\n" +
+	"\x11CalculationRecord\x12\x1c\n" +
+	"\toperation\x18\x01 \x01(\tR\toperation\x12\x12\n" +
+	"\x04num1\x18\x02 \x01(\x01R\x04num1\x12\x12\n" +
+	"\x04num2\x18\x03 \x01(\x01R\x04num2\x12\x16\n" +
+	"\x06result\x18\x04 \x01(\x01R\x06result\x12\x1c\n" +
+	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\"%\n" +
+	"\rNumberRequest\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\x01R\x05value\"S\n" +
+	"\vSumResponse\x12\x14\n" +
+	"\x05total\x18\x01 \x01(\x01R\x05total\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\x12\x18\n" +
+	"\aaverage\x18\x03 \x01(\x01R\aaverage\"Q\n" +
+	"\tBatchItem\x12\x1c\n" +
+	"\toperation\x18\x01 \x01(\tR\toperation\x12\x12\n" +
+	"\x04num1\x18\x02 \x01(\x01R\x04num1\x12\x12\n" +
+	"\x04num2\x18\x03 \x01(\x01R\x04num2\"\x87\x01\n" +
+	"\vBatchResult\x122\n" +
+	"\x05items\x18\x01 \x03(\v2\x1c.calculation.BatchResultItemR\x05items\x12#\n" +
+	"\rsuccess_count\x18\x02 \x01(\x05R\fsuccessCount\x12\x1f\n" +
+	"\verror_count\x18\x03 \x01(\x05R\n" +
+	"errorCount\"\xae\x01\n" +
+	"\x0fBatchResultItem\x12\x1c\n" +
+	"\toperation\x18\x01 \x01(\tR\toperation\x12\x12\n" +
+	"\x04num1\x18\x02 \x01(\x01R\x04num1\x12\x12\n" +
+	"\x04num2\x18\x03 \x01(\x01R\x04num2\x12\x16\n" +
+	"\x06result\x18\x04 \x01(\x01R\x06result\x12\x18\n" +
+	"\asuccess\x18\x05 \x01(\bR\asuccess\x12#\n" +
+	"\rerror_message\x18\x06 \x01(\tR\ferrorMessage\"Q\n" +
+	"\x10CalculateRequest\x12\x1e\n" +
+	"\n" +
+	"expression\x18\x01 \x01(\tR\n" +
+	"expression\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\"\xb6\x01\n" +
+	"\x11CalculateResponse\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x16\n" +
+	"\x06result\x18\x02 \x01(\x01R\x06result\x12+\n" +
+	"\x11parsed_expression\x18\x03 \x01(\tR\x10parsedExpression\x12\x18\n" +
+	"\asuccess\x18\x04 \x01(\bR\asuccess\x12#\n" +
+	"\rerror_message\x18\x05 \x01(\tR\ferrorMessage\"k\n" +
+	"\rTransformStep\x12\x14\n" +
+	"\x05input\x18\x01 \x01(\x01R\x05input\x12.\n" +
+	"\x04type\x18\x02 \x01(\x0e2\x1a.calculation.TransformTypeR\x04type\x12\x14\n" +
+	"\x05param\x18\x03 \x01(\x01R\x05param\"\x8e\x01\n" +
+	"\x0fTransformResult\x12\x14\n" +
+	"\x05input\x18\x01 \x01(\x01R\x05input\x12\x16\n" +
+	"\x06output\x18\x02 \x01(\x01R\x06output\x12.\n" +
+	"\x04type\x18\x03 \x01(\x0e2\x1a.calculation.TransformTypeR\x04type\x12\x1d\n" +
+	"\n" +
+	"step_index\x18\x04 \x01(\x05R\tstepIndex*\x91\x01\n" +
+	"\rTransformType\x12\x19\n" +
+	"\x15TRANSFORM_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12TRANSFORM_MULTIPLY\x10\x01\x12\x11\n" +
+	"\rTRANSFORM_ADD\x10\x02\x12\x13\n" +
+	"\x0fTRANSFORM_POWER\x10\x03\x12\x12\n" +
+	"\x0eTRANSFORM_SQRT\x10\x04\x12\x11\n" +
+	"\rTRANSFORM_ABS\x10\x052\xf0\x05\n" +
 	"\x12CalculationService\x128\n" +
 	"\x03Add\x12\x17.calculation.AddRequest\x1a\x18.calculation.AddResponse\x12G\n" +
-	"\bSubtract\x12\x1c.calculation.SubtractRequest\x1a\x1d.calculation.SubtractResponseB\x14Z\x12./helloWorld;protob\x06proto3"
+	"\bSubtract\x12\x1c.calculation.SubtractRequest\x1a\x1d.calculation.SubtractResponse\x12G\n" +
+	"\bMultiply\x12\x1c.calculation.MultiplyRequest\x1a\x1d.calculation.MultiplyResponse\x12A\n" +
+	"\x06Divide\x12\x1a.calculation.DivideRequest\x1a\x1b.calculation.DivideResponse\x12I\n" +
+	"\tFibonacci\x12\x1d.calculation.FibonacciRequest\x1a\x1b.calculation.NumberResponse0\x01\x12P\n" +
+	"\vListHistory\x12\x1f.calculation.ListHistoryRequest\x1a\x1e.calculation.CalculationRecord0\x01\x12=\n" +
+	"\x03Sum\x12\x1a.calculation.NumberRequest\x1a\x18.calculation.SumResponse(\x01\x12D\n" +
+	"\x0eBatchCalculate\x12\x16.calculation.BatchItem\x1a\x18.calculation.BatchResult(\x01\x12V\n" +
+	"\x11RealtimeCalculate\x12\x1d.calculation.CalculateRequest\x1a\x1e.calculation.CalculateResponse(\x010\x01\x12Q\n" +
+	"\x11TransformPipeline\x12\x1a.calculation.TransformStep\x1a\x1c.calculation.TransformResult(\x010\x01B\x14Z\x12./helloWorld;protob\x06proto3"
 
 var (
 	file_calculation_proto_rawDescOnce sync.Once
@@ -245,23 +1432,61 @@ func file_calculation_proto_rawDescGZIP() []byte {
 	return file_calculation_proto_rawDescData
 }
 
-var file_calculation_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_calculation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_calculation_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_calculation_proto_goTypes = []any{
-	(*AddRequest)(nil),       // 0: calculation.AddRequest
-	(*AddResponse)(nil),      // 1: calculation.AddResponse
-	(*SubtractRequest)(nil),  // 2: calculation.SubtractRequest
-	(*SubtractResponse)(nil), // 3: calculation.SubtractResponse
+	(TransformType)(0),         // 0: calculation.TransformType
+	(*AddRequest)(nil),         // 1: calculation.AddRequest
+	(*AddResponse)(nil),        // 2: calculation.AddResponse
+	(*SubtractRequest)(nil),    // 3: calculation.SubtractRequest
+	(*SubtractResponse)(nil),   // 4: calculation.SubtractResponse
+	(*MultiplyRequest)(nil),    // 5: calculation.MultiplyRequest
+	(*MultiplyResponse)(nil),   // 6: calculation.MultiplyResponse
+	(*DivideRequest)(nil),      // 7: calculation.DivideRequest
+	(*DivideResponse)(nil),     // 8: calculation.DivideResponse
+	(*FibonacciRequest)(nil),   // 9: calculation.FibonacciRequest
+	(*NumberResponse)(nil),     // 10: calculation.NumberResponse
+	(*ListHistoryRequest)(nil), // 11: calculation.ListHistoryRequest
+	(*CalculationRecord)(nil),  // 12: calculation.CalculationRecord
+	(*NumberRequest)(nil),      // 13: calculation.NumberRequest
+	(*SumResponse)(nil),        // 14: calculation.SumResponse
+	(*BatchItem)(nil),          // 15: calculation.BatchItem
+	(*BatchResult)(nil),        // 16: calculation.BatchResult
+	(*BatchResultItem)(nil),    // 17: calculation.BatchResultItem
+	(*CalculateRequest)(nil),   // 18: calculation.CalculateRequest
+	(*CalculateResponse)(nil),  // 19: calculation.CalculateResponse
+	(*TransformStep)(nil),      // 20: calculation.TransformStep
+	(*TransformResult)(nil),    // 21: calculation.TransformResult
 }
 var file_calculation_proto_depIdxs = []int32{
-	0, // 0: calculation.CalculationService.Add:input_type -> calculation.AddRequest
-	2, // 1: calculation.CalculationService.Subtract:input_type -> calculation.SubtractRequest
-	1, // 2: calculation.CalculationService.Add:output_type -> calculation.AddResponse
-	3, // 3: calculation.CalculationService.Subtract:output_type -> calculation.SubtractResponse
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	17, // 0: calculation.BatchResult.items:type_name -> calculation.BatchResultItem
+	0,  // 1: calculation.TransformStep.type:type_name -> calculation.TransformType
+	0,  // 2: calculation.TransformResult.type:type_name -> calculation.TransformType
+	1,  // 3: calculation.CalculationService.Add:input_type -> calculation.AddRequest
+	3,  // 4: calculation.CalculationService.Subtract:input_type -> calculation.SubtractRequest
+	5,  // 5: calculation.CalculationService.Multiply:input_type -> calculation.MultiplyRequest
+	7,  // 6: calculation.CalculationService.Divide:input_type -> calculation.DivideRequest
+	9,  // 7: calculation.CalculationService.Fibonacci:input_type -> calculation.FibonacciRequest
+	11, // 8: calculation.CalculationService.ListHistory:input_type -> calculation.ListHistoryRequest
+	13, // 9: calculation.CalculationService.Sum:input_type -> calculation.NumberRequest
+	15, // 10: calculation.CalculationService.BatchCalculate:input_type -> calculation.BatchItem
+	18, // 11: calculation.CalculationService.RealtimeCalculate:input_type -> calculation.CalculateRequest
+	20, // 12: calculation.CalculationService.TransformPipeline:input_type -> calculation.TransformStep
+	2,  // 13: calculation.CalculationService.Add:output_type -> calculation.AddResponse
+	4,  // 14: calculation.CalculationService.Subtract:output_type -> calculation.SubtractResponse
+	6,  // 15: calculation.CalculationService.Multiply:output_type -> calculation.MultiplyResponse
+	8,  // 16: calculation.CalculationService.Divide:output_type -> calculation.DivideResponse
+	10, // 17: calculation.CalculationService.Fibonacci:output_type -> calculation.NumberResponse
+	12, // 18: calculation.CalculationService.ListHistory:output_type -> calculation.CalculationRecord
+	14, // 19: calculation.CalculationService.Sum:output_type -> calculation.SumResponse
+	16, // 20: calculation.CalculationService.BatchCalculate:output_type -> calculation.BatchResult
+	19, // 21: calculation.CalculationService.RealtimeCalculate:output_type -> calculation.CalculateResponse
+	21, // 22: calculation.CalculationService.TransformPipeline:output_type -> calculation.TransformResult
+	13, // [13:23] is the sub-list for method output_type
+	3,  // [3:13] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_calculation_proto_init() }
@@ -274,13 +1499,14 @@ func file_calculation_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calculation_proto_rawDesc), len(file_calculation_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   4,
+			NumEnums:      1,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_calculation_proto_goTypes,
 		DependencyIndexes: file_calculation_proto_depIdxs,
+		EnumInfos:         file_calculation_proto_enumTypes,
 		MessageInfos:      file_calculation_proto_msgTypes,
 	}.Build()
 	File_calculation_proto = out.File

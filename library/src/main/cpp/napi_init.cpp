@@ -27,6 +27,10 @@
 #include <vector>
 #include <cstring>
 
+// v2 gRPC C-core bridge (grpc_napi.cpp): registers grpcChannelCreate /
+// grpcCallCreate / ... on this module's exports. Defined with C++ linkage.
+void RegisterGrpcCoreNapi(napi_env env, napi_value exports);
+
 // ---------------------------------------------------------------------------
 // 旧版一元调用的异步工作上下文
 // ---------------------------------------------------------------------------
@@ -383,6 +387,9 @@ static napi_value Init(napi_env env, napi_value exports)
         { "interceptorCreate",       nullptr, Napi_InterceptorCreate,       nullptr, nullptr, nullptr, napi_default, nullptr },
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
+
+    // ── v2 gRPC C-core bridge (@ohos/grpc-style facade) ──────────────────
+    RegisterGrpcCoreNapi(env, exports);
     return exports;
 }
 EXTERN_C_END

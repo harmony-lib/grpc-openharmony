@@ -19,16 +19,51 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CalculationService_Add_FullMethodName      = "/calculation.CalculationService/Add"
-	CalculationService_Subtract_FullMethodName = "/calculation.CalculationService/Subtract"
+	CalculationService_Add_FullMethodName               = "/calculation.CalculationService/Add"
+	CalculationService_Subtract_FullMethodName          = "/calculation.CalculationService/Subtract"
+	CalculationService_Multiply_FullMethodName          = "/calculation.CalculationService/Multiply"
+	CalculationService_Divide_FullMethodName            = "/calculation.CalculationService/Divide"
+	CalculationService_Fibonacci_FullMethodName         = "/calculation.CalculationService/Fibonacci"
+	CalculationService_ListHistory_FullMethodName       = "/calculation.CalculationService/ListHistory"
+	CalculationService_Sum_FullMethodName               = "/calculation.CalculationService/Sum"
+	CalculationService_BatchCalculate_FullMethodName    = "/calculation.CalculationService/BatchCalculate"
+	CalculationService_RealtimeCalculate_FullMethodName = "/calculation.CalculationService/RealtimeCalculate"
+	CalculationService_TransformPipeline_FullMethodName = "/calculation.CalculationService/TransformPipeline"
 )
 
 // CalculationServiceClient is the client API for CalculationService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// ============================================================
+// Service: CalculationService
+// 覆盖 gRPC 全部四种通信模式
+// ============================================================
 type CalculationServiceClient interface {
+	// ── 一元调用 (Unary) ──────────────────────────────────
+	// 客户端发一个请求，服务端返回一个响应
 	Add(ctx context.Context, in *AddRequest, opts ...grpc.CallOption) (*AddResponse, error)
 	Subtract(ctx context.Context, in *SubtractRequest, opts ...grpc.CallOption) (*SubtractResponse, error)
+	Multiply(ctx context.Context, in *MultiplyRequest, opts ...grpc.CallOption) (*MultiplyResponse, error)
+	Divide(ctx context.Context, in *DivideRequest, opts ...grpc.CallOption) (*DivideResponse, error)
+	// ── 服务端流 (Server Streaming) ──────────────────────
+	// 客户端发一个请求，服务端返回一个流
+	// 场景：生成斐波那契数列的前 N 项
+	Fibonacci(ctx context.Context, in *FibonacciRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NumberResponse], error)
+	// 场景：分页返回历史计算记录
+	ListHistory(ctx context.Context, in *ListHistoryRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CalculationRecord], error)
+	// ── 客户端流 (Client Streaming) ─────────────────────
+	// 客户端发送一个流，服务端返回一个响应
+	// 场景：客户端流式发送一批数字，服务端返回它们的总和
+	Sum(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[NumberRequest, SumResponse], error)
+	// 场景：客户端流式发送多组操作，服务端返回批量结果
+	BatchCalculate(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[BatchItem, BatchResult], error)
+	// ── 双向流 (Bidirectional Streaming) ────────────────
+	// 客户端和服务端同时发送流
+	// 场景：实时计算器，客户端发送表达式，服务端实时返回结果
+	RealtimeCalculate(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[CalculateRequest, CalculateResponse], error)
+	// 场景：流式管道，客户端输入数字，服务端依次返回每步变换结果
+	TransformPipeline(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[TransformStep, TransformResult], error)
 }
 
 type calculationServiceClient struct {
@@ -59,12 +94,149 @@ func (c *calculationServiceClient) Subtract(ctx context.Context, in *SubtractReq
 	return out, nil
 }
 
+func (c *calculationServiceClient) Multiply(ctx context.Context, in *MultiplyRequest, opts ...grpc.CallOption) (*MultiplyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MultiplyResponse)
+	err := c.cc.Invoke(ctx, CalculationService_Multiply_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *calculationServiceClient) Divide(ctx context.Context, in *DivideRequest, opts ...grpc.CallOption) (*DivideResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DivideResponse)
+	err := c.cc.Invoke(ctx, CalculationService_Divide_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *calculationServiceClient) Fibonacci(ctx context.Context, in *FibonacciRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NumberResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CalculationService_ServiceDesc.Streams[0], CalculationService_Fibonacci_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[FibonacciRequest, NumberResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_FibonacciClient = grpc.ServerStreamingClient[NumberResponse]
+
+func (c *calculationServiceClient) ListHistory(ctx context.Context, in *ListHistoryRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CalculationRecord], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CalculationService_ServiceDesc.Streams[1], CalculationService_ListHistory_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ListHistoryRequest, CalculationRecord]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_ListHistoryClient = grpc.ServerStreamingClient[CalculationRecord]
+
+func (c *calculationServiceClient) Sum(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[NumberRequest, SumResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CalculationService_ServiceDesc.Streams[2], CalculationService_Sum_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[NumberRequest, SumResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_SumClient = grpc.ClientStreamingClient[NumberRequest, SumResponse]
+
+func (c *calculationServiceClient) BatchCalculate(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[BatchItem, BatchResult], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CalculationService_ServiceDesc.Streams[3], CalculationService_BatchCalculate_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[BatchItem, BatchResult]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_BatchCalculateClient = grpc.ClientStreamingClient[BatchItem, BatchResult]
+
+func (c *calculationServiceClient) RealtimeCalculate(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[CalculateRequest, CalculateResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CalculationService_ServiceDesc.Streams[4], CalculationService_RealtimeCalculate_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[CalculateRequest, CalculateResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_RealtimeCalculateClient = grpc.BidiStreamingClient[CalculateRequest, CalculateResponse]
+
+func (c *calculationServiceClient) TransformPipeline(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[TransformStep, TransformResult], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CalculationService_ServiceDesc.Streams[5], CalculationService_TransformPipeline_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[TransformStep, TransformResult]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_TransformPipelineClient = grpc.BidiStreamingClient[TransformStep, TransformResult]
+
 // CalculationServiceServer is the server API for CalculationService service.
 // All implementations must embed UnimplementedCalculationServiceServer
 // for forward compatibility.
+//
+// ============================================================
+// Service: CalculationService
+// 覆盖 gRPC 全部四种通信模式
+// ============================================================
 type CalculationServiceServer interface {
+	// ── 一元调用 (Unary) ──────────────────────────────────
+	// 客户端发一个请求，服务端返回一个响应
 	Add(context.Context, *AddRequest) (*AddResponse, error)
 	Subtract(context.Context, *SubtractRequest) (*SubtractResponse, error)
+	Multiply(context.Context, *MultiplyRequest) (*MultiplyResponse, error)
+	Divide(context.Context, *DivideRequest) (*DivideResponse, error)
+	// ── 服务端流 (Server Streaming) ──────────────────────
+	// 客户端发一个请求，服务端返回一个流
+	// 场景：生成斐波那契数列的前 N 项
+	Fibonacci(*FibonacciRequest, grpc.ServerStreamingServer[NumberResponse]) error
+	// 场景：分页返回历史计算记录
+	ListHistory(*ListHistoryRequest, grpc.ServerStreamingServer[CalculationRecord]) error
+	// ── 客户端流 (Client Streaming) ─────────────────────
+	// 客户端发送一个流，服务端返回一个响应
+	// 场景：客户端流式发送一批数字，服务端返回它们的总和
+	Sum(grpc.ClientStreamingServer[NumberRequest, SumResponse]) error
+	// 场景：客户端流式发送多组操作，服务端返回批量结果
+	BatchCalculate(grpc.ClientStreamingServer[BatchItem, BatchResult]) error
+	// ── 双向流 (Bidirectional Streaming) ────────────────
+	// 客户端和服务端同时发送流
+	// 场景：实时计算器，客户端发送表达式，服务端实时返回结果
+	RealtimeCalculate(grpc.BidiStreamingServer[CalculateRequest, CalculateResponse]) error
+	// 场景：流式管道，客户端输入数字，服务端依次返回每步变换结果
+	TransformPipeline(grpc.BidiStreamingServer[TransformStep, TransformResult]) error
 	mustEmbedUnimplementedCalculationServiceServer()
 }
 
@@ -80,6 +252,30 @@ func (UnimplementedCalculationServiceServer) Add(context.Context, *AddRequest) (
 }
 func (UnimplementedCalculationServiceServer) Subtract(context.Context, *SubtractRequest) (*SubtractResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Subtract not implemented")
+}
+func (UnimplementedCalculationServiceServer) Multiply(context.Context, *MultiplyRequest) (*MultiplyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Multiply not implemented")
+}
+func (UnimplementedCalculationServiceServer) Divide(context.Context, *DivideRequest) (*DivideResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Divide not implemented")
+}
+func (UnimplementedCalculationServiceServer) Fibonacci(*FibonacciRequest, grpc.ServerStreamingServer[NumberResponse]) error {
+	return status.Error(codes.Unimplemented, "method Fibonacci not implemented")
+}
+func (UnimplementedCalculationServiceServer) ListHistory(*ListHistoryRequest, grpc.ServerStreamingServer[CalculationRecord]) error {
+	return status.Error(codes.Unimplemented, "method ListHistory not implemented")
+}
+func (UnimplementedCalculationServiceServer) Sum(grpc.ClientStreamingServer[NumberRequest, SumResponse]) error {
+	return status.Error(codes.Unimplemented, "method Sum not implemented")
+}
+func (UnimplementedCalculationServiceServer) BatchCalculate(grpc.ClientStreamingServer[BatchItem, BatchResult]) error {
+	return status.Error(codes.Unimplemented, "method BatchCalculate not implemented")
+}
+func (UnimplementedCalculationServiceServer) RealtimeCalculate(grpc.BidiStreamingServer[CalculateRequest, CalculateResponse]) error {
+	return status.Error(codes.Unimplemented, "method RealtimeCalculate not implemented")
+}
+func (UnimplementedCalculationServiceServer) TransformPipeline(grpc.BidiStreamingServer[TransformStep, TransformResult]) error {
+	return status.Error(codes.Unimplemented, "method TransformPipeline not implemented")
 }
 func (UnimplementedCalculationServiceServer) mustEmbedUnimplementedCalculationServiceServer() {}
 func (UnimplementedCalculationServiceServer) testEmbeddedByValue()                            {}
@@ -138,6 +334,92 @@ func _CalculationService_Subtract_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CalculationService_Multiply_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MultiplyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CalculationServiceServer).Multiply(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CalculationService_Multiply_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CalculationServiceServer).Multiply(ctx, req.(*MultiplyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CalculationService_Divide_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DivideRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CalculationServiceServer).Divide(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CalculationService_Divide_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CalculationServiceServer).Divide(ctx, req.(*DivideRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CalculationService_Fibonacci_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(FibonacciRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CalculationServiceServer).Fibonacci(m, &grpc.GenericServerStream[FibonacciRequest, NumberResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_FibonacciServer = grpc.ServerStreamingServer[NumberResponse]
+
+func _CalculationService_ListHistory_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ListHistoryRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CalculationServiceServer).ListHistory(m, &grpc.GenericServerStream[ListHistoryRequest, CalculationRecord]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_ListHistoryServer = grpc.ServerStreamingServer[CalculationRecord]
+
+func _CalculationService_Sum_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(CalculationServiceServer).Sum(&grpc.GenericServerStream[NumberRequest, SumResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_SumServer = grpc.ClientStreamingServer[NumberRequest, SumResponse]
+
+func _CalculationService_BatchCalculate_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(CalculationServiceServer).BatchCalculate(&grpc.GenericServerStream[BatchItem, BatchResult]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_BatchCalculateServer = grpc.ClientStreamingServer[BatchItem, BatchResult]
+
+func _CalculationService_RealtimeCalculate_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(CalculationServiceServer).RealtimeCalculate(&grpc.GenericServerStream[CalculateRequest, CalculateResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_RealtimeCalculateServer = grpc.BidiStreamingServer[CalculateRequest, CalculateResponse]
+
+func _CalculationService_TransformPipeline_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(CalculationServiceServer).TransformPipeline(&grpc.GenericServerStream[TransformStep, TransformResult]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CalculationService_TransformPipelineServer = grpc.BidiStreamingServer[TransformStep, TransformResult]
+
 // CalculationService_ServiceDesc is the grpc.ServiceDesc for CalculationService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -153,7 +435,48 @@ var CalculationService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "Subtract",
 			Handler:    _CalculationService_Subtract_Handler,
 		},
+		{
+			MethodName: "Multiply",
+			Handler:    _CalculationService_Multiply_Handler,
+		},
+		{
+			MethodName: "Divide",
+			Handler:    _CalculationService_Divide_Handler,
+		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "Fibonacci",
+			Handler:       _CalculationService_Fibonacci_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "ListHistory",
+			Handler:       _CalculationService_ListHistory_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "Sum",
+			Handler:       _CalculationService_Sum_Handler,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "BatchCalculate",
+			Handler:       _CalculationService_BatchCalculate_Handler,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "RealtimeCalculate",
+			Handler:       _CalculationService_RealtimeCalculate_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "TransformPipeline",
+			Handler:       _CalculationService_TransformPipeline_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+	},
 	Metadata: "calculation.proto",
 }

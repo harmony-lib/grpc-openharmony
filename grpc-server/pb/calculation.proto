@@ -4,10 +4,47 @@ package calculation;
 
 option go_package = "./helloWorld;proto";
 
+// ============================================================
+// Service: CalculationService
+// 覆盖 gRPC 全部四种通信模式
+// ============================================================
 service CalculationService {
+
+  // ── 一元调用 (Unary) ──────────────────────────────────
+  // 客户端发一个请求，服务端返回一个响应
   rpc Add(AddRequest) returns (AddResponse);
   rpc Subtract(SubtractRequest) returns (SubtractResponse);
+  rpc Multiply(MultiplyRequest) returns (MultiplyResponse);
+  rpc Divide(DivideRequest) returns (DivideResponse);
+
+  // ── 服务端流 (Server Streaming) ──────────────────────
+  // 客户端发一个请求，服务端返回一个流
+  // 场景：生成斐波那契数列的前 N 项
+  rpc Fibonacci(FibonacciRequest) returns (stream NumberResponse);
+
+  // 场景：分页返回历史计算记录
+  rpc ListHistory(ListHistoryRequest) returns (stream CalculationRecord);
+
+  // ── 客户端流 (Client Streaming) ─────────────────────
+  // 客户端发送一个流，服务端返回一个响应
+  // 场景：客户端流式发送一批数字，服务端返回它们的总和
+  rpc Sum(stream NumberRequest) returns (SumResponse);
+
+  // 场景：客户端流式发送多组操作，服务端返回批量结果
+  rpc BatchCalculate(stream BatchItem) returns (BatchResult);
+
+  // ── 双向流 (Bidirectional Streaming) ────────────────
+  // 客户端和服务端同时发送流
+  // 场景：实时计算器，客户端发送表达式，服务端实时返回结果
+  rpc RealtimeCalculate(stream CalculateRequest) returns (stream CalculateResponse);
+
+  // 场景：流式管道，客户端输入数字，服务端依次返回每步变换结果
+  rpc TransformPipeline(stream TransformStep) returns (stream TransformResult);
 }
+
+// ============================================================
+// Messages: 一元调用
+// ============================================================
 
 message AddRequest {
   double num1 = 1;
@@ -16,6 +53,7 @@ message AddRequest {
 
 message AddResponse {
   double result = 1;
+  string expression = 2; // e.g. "3 + 5 = 8"
 }
 
 message SubtractRequest {
@@ -25,4 +63,138 @@ message SubtractRequest {
 
 message SubtractResponse {
   double result = 1;
+  string expression = 2;
+}
+
+message MultiplyRequest {
+  double num1 = 1;
+  double num2 = 2;
+}
+
+message MultiplyResponse {
+  double result = 1;
+  string expression = 2;
+}
+
+message DivideRequest {
+  double num1 = 1;
+  double num2 = 2;
+}
+
+message DivideResponse {
+  double result = 1;
+  string expression = 2;
+  bool divided_by_zero = 3; // 除零标记
+}
+
+// ============================================================
+// Messages: 服务端流
+// ============================================================
+
+// Fibonacci 请求
+message FibonacciRequest {
+  int32 count = 1; // 返回前 N 项
+}
+
+// 通用数字响应（服务端流逐条返回）
+message NumberResponse {
+  int64 index = 1;  // 序号
+  double value = 2; // 值
+}
+
+// 历史记录查询请求
+message ListHistoryRequest {
+  int32 limit = 1;    // 最多返回条数
+  string operation = 2; // 可选：按操作类型筛选，如 "Add"、"Subtract"
+}
+
+// 历史计算记录（服务端流逐条返回）
+message CalculationRecord {
+  string operation = 1;   // 操作名
+  double num1 = 2;
+  double num2 = 3;
+  double result = 4;
+  int64 timestamp = 5;    // Unix 时间戳
+}
+
+// ============================================================
+// Messages: 客户端流
+// ============================================================
+
+// 客户端流式发送单个数字
+message NumberRequest {
+  double value = 1;
+}
+
+// 求和结果
+message SumResponse {
+  double total = 1;
+  int32 count = 2;   // 收到了多少个数
+  double average = 3; // 平均值
+}
+
+// 批量计算项
+message BatchItem {
+  string operation = 1; // "Add" / "Subtract" / "Multiply" / "Divide"
+  double num1 = 2;
+  double num2 = 3;
+}
+
+// 批量计算结果
+message BatchResult {
+  repeated BatchResultItem items = 1;
+  int32 success_count = 2;
+  int32 error_count = 3;
+}
+
+message BatchResultItem {
+  string operation = 1;
+  double num1 = 2;
+  double num2 = 3;
+  double result = 4;
+  bool success = 5;
+  string error_message = 6;
+}
+
+// ============================================================
+// Messages: 双向流
+// ============================================================
+
+// 实时计算请求
+message CalculateRequest {
+  string expression = 1; // 如 "3 + 5 * 2"
+  string request_id = 2; // 客户端自定义 ID，用于匹配请求和响应
+}
+
+// 实时计算响应
+message CalculateResponse {
+  string request_id = 1; // 对应请求的 ID
+  double result = 2;
+  string parsed_expression = 3; // 解析后的表达式
+  bool success = 4;
+  string error_message = 5;
+}
+
+// 管道变换步骤
+message TransformStep {
+  double input = 1;
+  TransformType type = 2;
+  double param = 3; // 变换参数，如乘以多少、加多少
+}
+
+enum TransformType {
+  TRANSFORM_UNSPECIFIED = 0;
+  TRANSFORM_MULTIPLY = 1;  // 乘以 param
+  TRANSFORM_ADD = 2;       // 加上 param
+  TRANSFORM_POWER = 3;     // param 次幂
+  TRANSFORM_SQRT = 4;      // 开方（忽略 param）
+  TRANSFORM_ABS = 5;       // 绝对值（忽略 param）
+}
+
+// 管道变换结果
+message TransformResult {
+  double input = 1;
+  double output = 2;
+  TransformType type = 3;
+  int32 step_index = 4;   // 第几步
 }

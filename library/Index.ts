@@ -22,7 +22,19 @@ export function buildRpcImpl(address: string, serviceName: string, packageName?:
 
 export { grpcUnaryCall } from 'liblibrary.so';
 
-// ── Full gRPC framework ───────────────────────────────────────────────────
+// ── @ohos/grpc-style client facade (grpc-node compatible API) ─────────────
+// Recommended API: `import { grpc } from '@ohos/grpc'`, then
+// `new XxxClient(addr, grpc.credentials.createInsecure() | createSsl(...))`.
+// Proto-generated clients (turbo-trans-protobuf + gRPC plugin) import
+// `grpc.makeGenericClientConstructor` / `ServiceDefinition` from this package.
+import * as grpc from './src/main/ts';
+
+export { grpc };
+export * from './src/main/ts';
+
+// ── Legacy custom framework (kept for backward compat) ────────────────────
+// Note: these explicit exports shadow the same-named types from the facade
+// above at the top level; prefer the `grpc` namespace for new code.
 
 export {
   // Core types

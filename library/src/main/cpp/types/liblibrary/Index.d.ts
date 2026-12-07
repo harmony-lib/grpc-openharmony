@@ -182,3 +182,89 @@ export const credsSsl: () => number;
  * @returns Native interceptor handle (number)
  */
 export const interceptorCreate: (options?: object) => number;
+
+// ===========================================================================
+// v2 gRPC C-core bridge (@ohos/grpc-style client facade)
+// Names carry a "grpc" prefix to avoid colliding with the legacy exports.
+// ===========================================================================
+
+/** Options accepted by grpcChannelCreate. All fields optional. */
+export interface NativeChannelOptions {
+  secure?: boolean;
+  pemRootCerts?: string;
+  pemPrivateKey?: string;
+  pemCertChain?: string;
+  maxReceiveMessageSize?: number;
+  maxSendMessageSize?: number;
+  userAgent?: string;
+  defaultAuthority?: string;
+  sslTargetNameOverride?: string;
+  keepaliveTimeMs?: number;
+  keepaliveTimeoutMs?: number;
+  keepalivePermitWithoutCalls?: boolean;
+  maxConcurrentStreams?: number;
+  initialReconnectBackoffMs?: number;
+  maxReconnectBackoffMs?: number;
+  clientIdleTimeoutMs?: number;
+}
+
+/** Final status of a call, returned by grpcCallFinish. */
+export interface NativeStatus {
+  code: number;
+  details: string;
+  metadata: Record<string, string>;
+}
+
+/**
+ * Creates a channel. Returns an opaque native handle.
+ * Throws synchronously on invalid target / credentials.
+ */
+export const grpcChannelCreate: (target: string, options?: NativeChannelOptions) => number;
+
+/**
+ * Connectivity state: 0=IDLE 1=CONNECTING 2=READY 3=TRANSIENT_FAILURE 4=SHUTDOWN.
+ */
+export const grpcChannelGetState: (channelHandle: number, tryToConnect: boolean) => number;
+
+/** Destroys a channel. In-flight calls keep the native channel alive. */
+export const grpcChannelDestroy: (channelHandle: number) => void;
+
+/**
+ * Creates a call and immediately starts the initial-metadata batch.
+ * timeoutMs <= 0 means no deadline. Metadata values may be strings or arrays
+ * of strings; values for `-bin` keys must be base64-encoded. Returns an
+ * opaque native call handle.
+ */
+export const grpcCallCreate: (
+  channelHandle: number,
+  method: string,
+  timeoutMs: number,
+  metadata?: Record<string, string | string[]>,
+  waitForReady?: boolean,
+  host?: string
+) => number;
+
+/** Waits for response headers. Resolves with a metadata object. Call once. */
+export const grpcCallRecvHeaders: (callHandle: number) => Promise<Record<string, string>>;
+
+/** Sends one message (serialized bytes). Resolves when flushed to the transport. */
+export const grpcCallSend: (callHandle: number, data: Uint8Array) => Promise<void>;
+
+/** Half-closes the send side (END_STREAM). */
+export const grpcCallHalfClose: (callHandle: number) => Promise<void>;
+
+/** Receives one message. Resolves with null when the server closed its side. */
+export const grpcCallRecv: (callHandle: number) => Promise<Uint8Array | null>;
+
+/**
+ * Waits for the final status and releases the native call.
+ * Always resolves (errors are reported inside NativeStatus), except for
+ * invalid handles. Must be the last operation on the call.
+ */
+export const grpcCallFinish: (callHandle: number) => Promise<NativeStatus>;
+
+/** Cancels the call (propagates RST_STREAM to the server). Non-blocking. */
+export const grpcCallCancel: (callHandle: number, code?: number, details?: string) => void;
+
+/** Releases the native call without waiting for status (after cancel). */
+export const grpcCallDestroy: (callHandle: number) => void;

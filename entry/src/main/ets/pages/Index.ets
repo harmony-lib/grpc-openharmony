@@ -1,5 +1,6 @@
-import { buildRpcImpl } from 'library';
+import { buildRpcImpl } from '@ohos/grpc';
 import { calculation } from '../protobuf/calculation';
+import { router } from '@kit.ArkUI';
 
 // ── gRPC server address ───────────────────────────────────────────────────
 const SERVER_ADDRESS = '192.168.43.4:8088';   // ← change to your server IP
@@ -44,6 +45,19 @@ struct Index {
               this.message = `gRPC error: ${err.message}`;
               console.error('[gRPC] error:', err.message);
             });
+        })
+
+      // ── grpc-node 风格演示入口（TCP/SSL，四种调用模式）──────────────────
+      Button('gRPC 客户端演示（grpc-node 风格）')
+        .id('GrpcNodeDemoEntry')
+        .fontSize(15)
+        .margin({ top: 24 })
+        .alignRules({
+          top: { anchor: 'HelloWorld', align: VerticalAlign.Bottom },
+          middle: { anchor: '__container__', align: HorizontalAlign.Center }
+        })
+        .onClick(() => {
+          router.pushUrl({ url: 'pages/GrpcNodeDemo' });
         })
     }
     .height('100%')

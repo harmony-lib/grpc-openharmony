@@ -15,6 +15,9 @@ add_library(library SHARED
     core/grpc_call.cpp
     core/grpc_stream.cpp
     core/grpc_client.cpp
+    # v2 gRPC C-core bridge (@ohos/grpc-style client facade)
+    grpc_core.cpp
+    grpc_napi.cpp
 )
 
 target_include_directories(library PRIVATE

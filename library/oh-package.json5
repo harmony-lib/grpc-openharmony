@@ -1,7 +1,7 @@
 {
-  "name": "library",
-  "version": "1.0.0",
-  "description": "Please describe the basic information.",
+  "name": "@ohos/grpc",
+  "version": "2.0.0",
+  "description": "gRPC client library for OpenHarmony based on the gRPC C core, with a @grpc/grpc-js compatible client API (TCP plaintext and SSL/TLS).",
   "main": "Index.ts",
   "author": "",
   "license": "Apache-2.0",

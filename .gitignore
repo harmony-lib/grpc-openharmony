@@ -22,3 +22,5 @@
 **/*.includecache
 **/*.check_cache
 **/install_manifest.txt
+# Demo TLS private key (regenerate with: go run ./cmd/gencert)
+grpc-server/certs/server.key
