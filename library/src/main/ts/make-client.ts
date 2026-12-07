@@ -16,7 +16,7 @@
 import { ChannelCredentials } from './channel-credentials';
 import { ChannelOptions } from './channel-options';
 import { Client } from './client';
-import { UntypedServiceImplementation } from './server';
+import { UntypedServiceImplementation } from './server-call';
 import { Buffer } from './wrapper/buffer'
 
 export interface Serialize<T> {

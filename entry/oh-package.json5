@@ -6,8 +6,6 @@
   "author": "",
   "license": "",
   "dependencies": {
-    "@ohos/protobufjs": "^3.0.1",
-    "long": "^5.2.1",
     "@ohos/grpc": "file:../library",
     "@hadss/turbo-trans-protobuf": "1.0.0-rc.3"
   },

@@ -18,6 +18,7 @@ import { LogVerbosity } from './constants';
 import { getErrorMessage } from './error';
 import { Buffer } from './wrapper/buffer';
 import buffer from '@ohos.buffer';
+import { Deadline } from './deadline';
 
 /**
  * Local HTTP/2 header type definitions (previously imported from the
@@ -92,6 +93,8 @@ export interface MetadataOptions {
   cacheableRequest?: boolean;
   /* Signal that the initial metadata should be corked. Defaults to false. */
   corked?: boolean;
+  /* Deadline for the call (relative ms or absolute Date), as in grpc-node. */
+  deadline?: Deadline;
 }
 
 /**

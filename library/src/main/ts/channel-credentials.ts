@@ -16,13 +16,6 @@
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { CallCredentials } from './call-credentials';
 import { Buffer } from './wrapper/buffer';
-import {
-  CaCertificateUpdate,
-  CaCertificateUpdateListener,
-  CertificateProvider,
-  IdentityCertificateUpdate,
-  IdentityCertificateUpdateListener,
-} from './certificate-provider';
 
 /**
  * A callback that will receive the expected hostname and presented peer
@@ -179,21 +172,11 @@ export abstract class ChannelCredentials {
   /** Check whether two channel credentials objects are equal. */
   abstract _equals(other: ChannelCredentials): boolean;
 
-  _ref(): void {
-    // Do nothing by default
-  }
-
-  _unref(): void {
-    // Do nothing by default
-  }
-
   /**
    * Return a new ChannelCredentials instance with a given set of credentials.
    * The resulting instance can be used to construct a Channel that communicates
    * over TLS.
    *
-   * Parameter order matches upstream @grpc/grpc-js (breaking change from
-   * @ohos/grpc 1.x, which used (privateKey, certChain, rootCerts)).
    * Each PEM argument accepts PEM content (string/Buffer) or a file path.
    *
    * @param rootCerts The root certificate data.
@@ -245,8 +228,7 @@ export abstract class ChannelCredentials {
 
   /**
    * Return a new ChannelCredentials instance with no credentials. The
-   * resulting channel communicates over plaintext HTTP/2 (truly insecure —
-   * in @ohos/grpc 1.x this was silently upgraded to TLS in some paths).
+   * resulting channel communicates over plaintext HTTP/2.
    */
   static createInsecure(): ChannelCredentials {
     return new InsecureChannelCredentialsImpl();
@@ -317,88 +299,6 @@ export class SecureChannelCredentialsImpl extends ChannelCredentials {
     }
     return false;
   }
-}
-
-class CertificateProviderChannelCredentialsImpl extends ChannelCredentials {
-  private refcount: number = 0;
-  private latestCaUpdate: CaCertificateUpdate | null = null;
-  private latestIdentityUpdate: IdentityCertificateUpdate | null = null;
-  private caCertificateUpdateListener: CaCertificateUpdateListener = this.handleCaCertificateUpdate.bind(this);
-  private identityCertificateUpdateListener: IdentityCertificateUpdateListener = this.handleIdentityCertitificateUpdate.bind(this);
-  constructor(
-    private caCertificateProvider: CertificateProvider,
-    private identityCertificateProvider: CertificateProvider | null,
-    private verifyOptions: VerifyOptions | null
-  ) {
-    super();
-    validateVerifyOptions(verifyOptions ?? undefined);
-  }
-  compose(callCredentials: CallCredentials): ChannelCredentials {
-    const combinedCallCredentials =
-      this.callCredentials.compose(callCredentials);
-    return new ComposedChannelCredentialsImpl(this, combinedCallCredentials);
-  }
-  _getNativeOptions(): NativeCredentialOptions {
-    return {
-      secure: true,
-      pemRootCerts: this.latestCaUpdate
-        ? bufferToString(this.latestCaUpdate.caCertificate)
-        : '',
-      pemPrivateKey: this.latestIdentityUpdate
-        ? bufferToString(this.latestIdentityUpdate.privateKey)
-        : '',
-      pemCertChain: this.latestIdentityUpdate
-        ? bufferToString(this.latestIdentityUpdate.certificate)
-        : '',
-    };
-  }
-  _isSecure(): boolean {
-    return true;
-  }
-  _equals(other: ChannelCredentials): boolean {
-    if (this === other) {
-      return true;
-    }
-    if (other instanceof CertificateProviderChannelCredentialsImpl) {
-      return this.caCertificateProvider === other.caCertificateProvider &&
-        this.identityCertificateProvider === other.identityCertificateProvider;
-    }
-    return false;
-  }
-  _ref(): void {
-    if (this.refcount === 0) {
-      this.caCertificateProvider.addCaCertificateListener(this.caCertificateUpdateListener);
-      this.identityCertificateProvider?.addIdentityCertificateListener(this.identityCertificateUpdateListener);
-    }
-    this.refcount += 1;
-  }
-  _unref(): void {
-    this.refcount -= 1;
-    if (this.refcount === 0) {
-      this.caCertificateProvider.removeCaCertificateListener(this.caCertificateUpdateListener);
-      this.identityCertificateProvider?.removeIdentityCertificateListener(this.identityCertificateUpdateListener);
-    }
-  }
-
-  private handleCaCertificateUpdate(update: CaCertificateUpdate | null) {
-    this.latestCaUpdate = update;
-  }
-
-  private handleIdentityCertitificateUpdate(update: IdentityCertificateUpdate | null) {
-    this.latestIdentityUpdate = update;
-  }
-}
-
-export function createCertificateProviderChannelCredentials(
-  caCertificateProvider: CertificateProvider,
-  identityCertificateProvider: CertificateProvider | null,
-  verifyOptions?: VerifyOptions
-) {
-  return new CertificateProviderChannelCredentialsImpl(
-    caCertificateProvider,
-    identityCertificateProvider,
-    verifyOptions ?? null
-  );
 }
 
 class ComposedChannelCredentialsImpl extends ChannelCredentials {

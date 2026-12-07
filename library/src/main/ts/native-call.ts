@@ -21,7 +21,7 @@ import {
   grpcCallRecv as callRecv,
   grpcCallFinish as callFinish,
   grpcCallCancel as callCancel,
-} from 'liblibrary.so';
+} from 'libgrpc_napi.so';
 import buffer from '@ohos.buffer';
 import { Call, InterceptingListener, MessageContext, StatusObject } from './call-interface';
 import { CallCredentials } from './call-credentials';
@@ -36,12 +36,12 @@ import { Buffer } from './wrapper/buffer';
  *
  * Ordering guarantees:
  *  - All sends and the half-close run through a single promise queue, so
- *    write() followed by end()/close() can never race (the legacy
- *    setTimeout(0) workaround is no longer needed).
+ *    write() followed by end() always keeps its order.
  *  - The response pipeline (headers → messages → status) runs independently
  *    of the send queue, as required for bidirectional streaming.
- *  - Every blocking native operation runs on a libuv worker thread; the JS
- *    thread is never blocked.
+ *  - No native operation blocks a thread of the JS runtime: batches are
+ *    started on the JS thread and their completions are delivered by the
+ *    gRPC completion thread through a thread-safe function (see grpc_core.cpp).
  */
 export class NativeCall implements Call {
   private handle: number | null = null;

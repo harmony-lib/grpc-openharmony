@@ -62,15 +62,6 @@ export interface ChannelOptions {
   'grpc-node.tls_enable_trace'?: number;
   'grpc.lb.ring_hash.ring_size_cap'?: number;
   'grpc-node.retry_max_attempts_limit'?: number;
-  /**
-   * When set to 1, error.code / error.details / error.message returned to
-   * callbacks and 'error' event listeners are formatted to be compatible
-   * with the upstream @grpc/grpc-js library (the actual gRPC status code and
-   * decoded grpc-message are surfaced). When unset or 0, the legacy
-   * @ohos/grpc format is preserved (fixed UNIMPLEMENTED code with raw
-   * metadata JSON as details).
-   */
-  'grpc-node.compatible_error_format'?: number;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   [key: string]: any;
 }
@@ -108,7 +99,6 @@ export const recognizedOptions = {
   'grpc-node.tls_enable_trace': true,
   'grpc.lb.ring_hash.ring_size_cap': true,
   'grpc-node.retry_max_attempts_limit': true,
-  'grpc-node.compatible_error_format': true,
 };
 
 export function channelOptionsEqual(

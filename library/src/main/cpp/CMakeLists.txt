@@ -5,28 +5,20 @@ project(grpc_harmony_napi)
 set(GRPC_DIR  ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/grpc)
 set(ABSL_DIR  ${GRPC_DIR}/third_party/abseil-cpp/absl)
 
-add_library(library SHARED
+# grpc-core + NAPI bridge → libgrpc_napi.so (the only native library of @ohos/grpc)
+add_library(grpc_napi SHARED
     napi_init.cpp
-    napi/napi_bridge.cpp
-    core/grpc_metadata.cpp
-    core/grpc_credentials.cpp
-    core/grpc_interceptor.cpp
-    core/grpc_channel.cpp
-    core/grpc_call.cpp
-    core/grpc_stream.cpp
-    core/grpc_client.cpp
-    # v2 gRPC C-core bridge (@ohos/grpc-style client facade)
     grpc_core.cpp
     grpc_napi.cpp
 )
 
-target_include_directories(library PRIVATE
+target_include_directories(grpc_napi PRIVATE
     ${GRPC_DIR}/include
 )
 
 # Use --start-group / --end-group so the linker makes multiple passes over the
 # static archives and resolves all circular dependencies in one shot.
-target_link_libraries(library PRIVATE
+target_link_libraries(grpc_napi PRIVATE
     -Wl,--start-group
 
     # ── gRPC C core (full – with TLS/BoringSSL) ──────────────────────────
@@ -154,7 +146,7 @@ target_link_libraries(library PRIVATE
     -Wl,--end-group
 )
 
-target_link_libraries(library PUBLIC
+target_link_libraries(grpc_napi PUBLIC
     libace_napi.z.so
     libhilog_ndk.z.so
 )

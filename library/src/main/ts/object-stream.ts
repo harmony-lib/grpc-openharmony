@@ -24,8 +24,6 @@ export type WriteCallback = (error?: Error | null) => void;
 
 /**
  * Object-mode readable surface (Node.js stream.Readable-like).
- * In 2.x this no longer extends the @kit.ArkTS byte-stream types: the gRPC
- * streams are object streams backed by a real multi-listener EventEmitter.
  */
 export type ObjectReadable<T> = {
   read(size?: number): T | null;

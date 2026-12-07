@@ -16,14 +16,14 @@
 import {
   grpcChannelCreate as channelCreate,
   grpcChannelGetState as channelGetState,
+  grpcChannelWatchState as channelWatchState,
   grpcChannelDestroy as channelDestroy,
   NativeChannelOptions,
-} from 'liblibrary.so';
+} from 'libgrpc_napi.so';
 import { ChannelCredentials } from './channel-credentials';
 import { ChannelOptions } from './channel-options';
 import { ServerSurfaceCall } from './server-call';
 import { ConnectivityState } from './connectivity-state';
-import { ChannelRef } from './channelz';
 import { Call } from './call-interface';
 import { Deadline, getRelativeTimeout } from './deadline';
 import { NativeCall } from './native-call';
@@ -64,11 +64,6 @@ export interface Channel {
     callback: (error?: Error) => void
   ): void;
   /**
-   * Get the channelz reference object for this channel. Channelz is not
-   * implemented by the native transport; the returned value is a placeholder.
-   */
-  getChannelzRef(): ChannelRef;
-  /**
    * Create a call object. Call is an opaque type that is used by the Client
    * class.
    * @param method The full method string to request.
@@ -94,8 +89,6 @@ export interface Channel {
    */
   getOptions(): ChannelOptions;
 }
-
-const CONNECTIVITY_POLL_INTERVAL_MS = 200;
 
 export class ChannelImplementation implements Channel {
   private readonly target: string;
@@ -175,18 +168,7 @@ export class ChannelImplementation implements Channel {
     if (typeof opt['grpc.client_idle_timeout_ms'] === 'number') {
       nativeOptions.clientIdleTimeoutMs = opt['grpc.client_idle_timeout_ms'];
     }
-    // Note: options such as grpc-node.compatible_error_format,
-    // grpc.enable_retries and fdReuse-related settings from 1.x are accepted
-    // but ignored: errors always use the upstream format and the C core
-    // handles connection management natively.
-
-    credentials._ref();
-    try {
-      this.handle = channelCreate(target, nativeOptions);
-    } catch (e) {
-      credentials._unref();
-      throw e;
-    }
+    this.handle = channelCreate(target, nativeOptions);
   }
 
   close() {
@@ -219,30 +201,23 @@ export class ChannelImplementation implements Channel {
     if (this.handle === null) {
       throw new Error('Channel has been closed');
     }
-    const handle = this.handle;
     const deadlineMs =
       deadline instanceof Date ? deadline.getTime() : deadline;
-    const poll = () => {
-      if (this.closed || this.handle === null) {
-        callback(new Error('Channel has been closed'));
-        return;
+    const timeoutMs = Math.max(deadlineMs - Date.now(), 0);
+    channelWatchState(this.handle, currentState, timeoutMs).then(
+      (state: number) => {
+        if (this.closed) {
+          callback(new Error('Channel has been closed'));
+        } else if (state === currentState) {
+          callback(new Error('Deadline passed without connectivity state change'));
+        } else {
+          callback();
+        }
+      },
+      (err: Error) => {
+        callback(err instanceof Error ? err : new Error(String(err)));
       }
-      const newState = channelGetState(handle, false) as ConnectivityState;
-      if (newState !== currentState) {
-        callback();
-        return;
-      }
-      if (new Date().getTime() >= deadlineMs) {
-        callback(new Error('Deadline passed without connectivity state change'));
-        return;
-      }
-      setTimeout(poll, CONNECTIVITY_POLL_INTERVAL_MS);
-    };
-    setTimeout(poll, CONNECTIVITY_POLL_INTERVAL_MS);
-  }
-
-  getChannelzRef(): ChannelRef {
-    return { id: -1, name: this.target };
+    );
   }
 
   createCall(

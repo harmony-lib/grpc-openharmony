@@ -35,6 +35,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	servermetadata "google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -50,7 +52,16 @@ type historyEntry struct {
 var (
 	historyMu sync.Mutex
 	history   []historyEntry
+
+	// "plaintext" or "TLS" — echoed to clients in response metadata.
+	serverMode = "plaintext"
 )
+
+// sendHeaders attaches demo response headers (initial metadata).
+func sendHeaders(ctx context.Context, md servermetadata.MD) error {
+	md.Set("x-server-mode", serverMode)
+	return grpc.SendHeader(ctx, md)
+}
 
 func record(operation string, num1, num2, result float64) {
 	historyMu.Lock()
@@ -75,6 +86,16 @@ func expression(op string, num1, num2, result float64) string {
 
 func (s Server) Add(ctx context.Context, req *proto.AddRequest) (*proto.AddResponse, error) {
 	fmt.Printf("Add(%g, %g)\n", req.Num1, req.Num2)
+	// Echo the client's custom metadata and add response headers.
+	md := servermetadata.MD{}
+	if v, ok := metadata.FromIncomingContext(ctx); ok {
+		if ids := v.Get("x-request-id"); len(ids) > 0 {
+			md.Set("x-request-id", ids[0])
+		}
+	}
+	if err := sendHeaders(ctx, md); err != nil {
+		return nil, err
+	}
 	result := req.Num1 + req.Num2
 	record("add", req.Num1, req.Num2, result)
 	return &proto.AddResponse{Result: result, Expression: expression("+", req.Num1, req.Num2, result)}, nil
@@ -111,6 +132,11 @@ func (s Server) Fibonacci(req *proto.FibonacciRequest, stream proto.CalculationS
 	if req.Count <= 0 || req.Count > 1000 {
 		return status.Error(codes.InvalidArgument, "count must be in (0, 1000]")
 	}
+	// Response headers up front, a trailer with the number of messages sent.
+	if err := sendHeaders(stream.Context(), servermetadata.MD{}); err != nil {
+		return err
+	}
+	stream.SetTrailer(metadata.Pairs("x-stream-count", strconv.FormatInt(int64(req.Count), 10)))
 	a, b := int64(0), int64(1)
 	for i := int32(0); i < req.Count; i++ {
 		if err := stream.Send(&proto.NumberResponse{Index: int64(i), Value: float64(a)}); err != nil {
@@ -369,6 +395,7 @@ func main() {
 	mode := "plaintext (h2c)"
 	if *useTLS {
 		mode = "TLS"
+		serverMode = "TLS"
 	}
 	fmt.Printf("CalculationService server listening on %s [%s]\n", *addr, mode)
 	if err := g.Serve(lis); err != nil {

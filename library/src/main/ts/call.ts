@@ -39,7 +39,6 @@ export type SurfaceCall = {
   close(): void;
   getPeer(): string;
 } & EmitterAugmentation1<'metadata', Metadata> &
-  EmitterAugmentation1<'response', Metadata> &
   EmitterAugmentation1<'status', StatusObject> &
   EmitterAugmentation1<'error', ServiceError>;
 

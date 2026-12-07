@@ -19,11 +19,13 @@
 #include <grpc/byte_buffer_reader.h>
 #include <grpc/credentials.h>
 #include <grpc/slice.h>
-#include <grpc/slice_buffer.h>
 #include <grpc/support/alloc.h>
 #include <grpc/support/log.h>
 
+#include <deque>
 #include <cstring>
+#include <new>
+#include <thread>
 
 namespace grpc_ohos {
 namespace {
@@ -33,41 +35,126 @@ void MetadataToGrpcArray(const MetadataMap& md, grpc_metadata_array* arr) {
   if (md.empty()) {
     return;
   }
-  arr->count = md.size();
   arr->capacity = md.size();
-  arr->metadata =
-      static_cast<grpc_metadata*>(gpr_malloc(sizeof(grpc_metadata) * md.size()));
+  arr->metadata = static_cast<grpc_metadata*>(
+      gpr_malloc(sizeof(grpc_metadata) * md.size()));
+  if (arr->metadata == nullptr) {
+    throw std::bad_alloc();
+  }
   for (size_t i = 0; i < md.size(); i++) {
     arr->metadata[i].key = grpc_slice_from_copied_string(md[i].first.c_str());
     arr->metadata[i].value =
         grpc_slice_from_copied_buffer(md[i].second.data(), md[i].second.size());
     memset(&arr->metadata[i].internal_data, 0,
            sizeof(arr->metadata[i].internal_data));
+    arr->count = i + 1;
   }
 }
 
 void GrpcArrayToMetadata(const grpc_metadata_array& arr, MetadataMap* out) {
+  out->reserve(out->size() + arr.count);
   for (size_t i = 0; i < arr.count; i++) {
     const grpc_metadata& m = arr.metadata[i];
     char* key = grpc_slice_to_c_string(m.key);
     char* value = grpc_slice_to_c_string(m.value);
-    out->emplace_back(key, value);
+    if (key != nullptr && value != nullptr) {
+      out->emplace_back(key, value);
+    }
     gpr_free(key);
     gpr_free(value);
   }
 }
 
+void DestroyBuffer(grpc_byte_buffer* buffer) {
+  if (buffer != nullptr) {
+    grpc_byte_buffer_destroy(buffer);
+  }
+}
+
 }  // namespace
+
+// ── CompletionService ─────────────────────────────────────────────────────
+
+CompletionService& CompletionService::Instance() {
+  // Intentionally leaked: the completion thread runs for the whole process
+  // lifetime, so no destructor ever races with it at exit.
+  static CompletionService* instance = new CompletionService();
+  return *instance;
+}
+
+CompletionService::CompletionService() {
+  cq_ = grpc_completion_queue_create_for_next(nullptr);
+  std::thread(&CompletionService::Run, this).detach();
+}
+
+void CompletionService::Register(void* tag, PendingOp* op) {
+  std::lock_guard<std::mutex> lock(mu_);
+  pending_[tag] = op;
+}
+
+PendingOp* CompletionService::Take(void* tag) {
+  std::lock_guard<std::mutex> lock(mu_);
+  auto it = pending_.find(tag);
+  if (it == pending_.end()) {
+    return nullptr;
+  }
+  PendingOp* op = it->second;
+  pending_.erase(it);
+  return op;
+}
+
+void CompletionService::Run() {
+  for (;;) {
+    grpc_event ev = grpc_completion_queue_next(
+        cq_, gpr_inf_future(GPR_CLOCK_REALTIME), nullptr);
+    if (ev.type == GRPC_QUEUE_SHUTDOWN) {
+      return;  // the CQ is never shut down; kept for completeness
+    }
+    PendingOp* op = ev.type == GRPC_OP_COMPLETE ? Take(ev.tag) : nullptr;
+    if (op == nullptr) {
+      continue;
+    }
+    if (op->type == PendingOp::WATCH) {
+      // Connectivity watch: the new (or unchanged, on deadline) state is the
+      // result. A failure here can only mean the queue/channel is shutting
+      // down, which is reported as SHUTDOWN as well.
+      OpResult r;
+      r.code = ev.success ? op->state : GRPC_CHANNEL_SHUTDOWN;
+      try {
+        if (op->callback) {
+          op->callback(r);
+        }
+      } catch (...) {
+        grpc_absl_log_int(GPR_ERROR, "grpc_ohos: watch dispatch failed", 0);
+      }
+      delete op;
+      continue;
+    }
+    // Dispatching must never let an exception escape: that would terminate
+    // the completion thread and stall every later RPC.
+    try {
+      Call::Complete(op, ev.success ? 1 : 0);
+    } catch (...) {
+      grpc_absl_log_int(GPR_ERROR, "grpc_ohos: completion dispatch failed", 0);
+    }
+    delete op;
+  }
+}
 
 // ── Channel ────────────────────────────────────────────────────────────────
 
 std::shared_ptr<Channel> Channel::Create(const std::string& target,
                                          const ChannelArgs& opts,
                                          std::string* error) {
+  if (target.empty()) {
+    if (error) *error = "gRPC target must not be empty";
+    return nullptr;
+  }
+
   std::vector<grpc_arg> args;
-  // Keep string storage alive until grpc_channel_create copies the args.
-  std::vector<std::string> strStorage;
-  strStorage.reserve(4);
+  // Deque: string addresses stay valid across insertions until
+  // grpc_channel_create has copied the args.
+  std::deque<std::string> strStorage;
 
   auto addInt = [&args](const char* key, int value) {
     grpc_arg a;
@@ -161,7 +248,13 @@ std::shared_ptr<Channel> Channel::Create(const std::string& target,
 }
 
 Channel::~Channel() {
+  Close();
+}
+
+void Channel::Close() {
   if (channel_ != nullptr) {
+    // In-flight calls hold their own references to the channel stack, and
+    // pending watches complete with GRPC_CHANNEL_SHUTDOWN.
     grpc_channel_destroy(channel_);
     channel_ = nullptr;
   }
@@ -174,24 +267,75 @@ int Channel::GetState(bool tryToConnect) {
   return grpc_channel_check_connectivity_state(channel_, tryToConnect ? 1 : 0);
 }
 
+bool Channel::WatchState(int lastState, int64_t timeoutMs, OpCallback cb) {
+  auto* op = new PendingOp();
+  op->type = PendingOp::WATCH;
+  op->channel = shared_from_this();
+  op->callback = std::move(cb);
+  if (channel_ == nullptr) {
+    OpResult r;
+    r.status = Status{GRPC_STATUS_INTERNAL, "Channel has been closed"};
+    if (op->callback) {
+      op->callback(r);
+    }
+    delete op;
+    return true;
+  }
+  gpr_timespec deadline =
+      timeoutMs > 0
+          ? gpr_time_add(gpr_now(GPR_CLOCK_REALTIME),
+                         gpr_time_from_millis(timeoutMs, GPR_TIMESPAN))
+          : gpr_inf_future(GPR_CLOCK_REALTIME);
+  void* tag = static_cast<void*>(op);
+  CompletionService::Instance().Register(tag, op);
+  // The completion thread reads op->state only after the event is published;
+  // core writes it before publishing.
+  grpc_channel_watch_connectivity_state(
+      channel_, static_cast<grpc_connectivity_state>(lastState), deadline,
+      CompletionService::Instance().cq(), tag);
+  return false;
+}
+
 // ── Call ───────────────────────────────────────────────────────────────────
 
-Call::Call(std::shared_ptr<Channel> channel, const std::string& method,
-           int64_t timeoutMs, const MetadataMap& initialMetadata,
-           bool waitForReady, const std::string& host)
-    : channel_(std::move(channel)) {
+std::shared_ptr<Call> Call::Create(std::shared_ptr<Channel> channel,
+                                   const std::string& method, int64_t timeoutMs,
+                                   const MetadataMap& initialMetadata,
+                                   bool waitForReady, const std::string& host,
+                                   std::string* error) {
+  if (!channel || channel->raw() == nullptr) {
+    if (error) *error = "Channel has been closed";
+    return nullptr;
+  }
+  if (method.empty() || method[0] != '/') {
+    if (error) *error = "gRPC method path must start with '/': " + method;
+    return nullptr;
+  }
+
+  std::shared_ptr<Call> call(new Call(std::move(channel)));
+  call->Construct(method, timeoutMs, initialMetadata, waitForReady, host, error);
+  if (!call->valid()) {
+    return nullptr;
+  }
+  return call;
+}
+
+Call::Call(std::shared_ptr<Channel> channel) : channel_(std::move(channel)) {
   grpc_metadata_array_init(&sendInitialMd_);
   grpc_metadata_array_init(&recvInitialMd_);
   grpc_metadata_array_init(&recvTrailingMd_);
   statusDetails_ = grpc_empty_slice();
+}
 
-  cq_ = grpc_completion_queue_create_for_pluck(nullptr);
-
+void Call::Construct(const std::string& method, int64_t timeoutMs,
+                     const MetadataMap& initialMetadata, bool waitForReady,
+                     const std::string& host, std::string* error) {
+  gpr_timespec deadline;
   if (timeoutMs > 0) {
-    deadline_ = gpr_time_add(gpr_now(GPR_CLOCK_REALTIME),
-                             gpr_time_from_millis(timeoutMs, GPR_TIMESPAN));
+    deadline = gpr_time_add(gpr_now(GPR_CLOCK_REALTIME),
+                            gpr_time_from_millis(timeoutMs, GPR_TIMESPAN));
   } else {
-    deadline_ = gpr_inf_future(GPR_CLOCK_REALTIME);
+    deadline = gpr_inf_future(GPR_CLOCK_REALTIME);
   }
 
   MetadataToGrpcArray(initialMetadata, &sendInitialMd_);
@@ -205,17 +349,25 @@ Call::Call(std::shared_ptr<Channel> channel, const std::string& method,
   }
 
   call_ = grpc_channel_create_call(channel_->raw(), nullptr,
-                                   GRPC_PROPAGATE_DEFAULTS, cq_, methodSlice,
-                                   hostPtr, deadline_, nullptr);
+                                   GRPC_PROPAGATE_DEFAULTS,
+                                   CompletionService::Instance().cq(),
+                                   methodSlice, hostPtr, deadline, nullptr);
   grpc_slice_unref(methodSlice);
   if (hostPtr != nullptr) {
     grpc_slice_unref(hostSlice);
   }
   if (call_ == nullptr) {
+    if (error) *error = "grpc_channel_create_call failed";
     return;
   }
 
   // Start the call: send initial metadata and arm the response-header recv.
+  // The completion is stored inside the Call and handed to whichever
+  // StartRecvHeaders() call comes first (or later).
+  auto* op = new PendingOp();
+  op->type = PendingOp::HEADERS;
+  op->call = shared_from_this();
+
   grpc_op ops[2];
   memset(ops, 0, sizeof(ops));
   ops[0].op = GRPC_OP_SEND_INITIAL_METADATA;
@@ -224,10 +376,10 @@ Call::Call(std::shared_ptr<Channel> channel, const std::string& method,
   ops[0].data.send_initial_metadata.metadata = sendInitialMd_.metadata;
   ops[1].op = GRPC_OP_RECV_INITIAL_METADATA;
   ops[1].data.recv_initial_metadata.recv_initial_metadata = &recvInitialMd_;
-  grpc_call_error err =
-      grpc_call_start_batch(call_, ops, 2, reinterpret_cast<void*>(1), nullptr);
-  if (err != GRPC_CALL_OK) {
-    grpc_absl_log_int(GPR_ERROR, "grpc_call_start_batch(headers) error=", err);
+  if (!StartBatch(ops, 2, op)) {
+    grpc_absl_log_int(GPR_ERROR, "grpc_call_start_batch(headers) failed", 0);
+    FailInline(op, GRPC_STATUS_INTERNAL, "Failed to start gRPC call (invalid metadata?)");
+    if (error) *error = "grpc_call_start_batch(headers) failed";
     grpc_call_unref(call_);
     call_ = nullptr;
   }
@@ -235,27 +387,12 @@ Call::Call(std::shared_ptr<Channel> channel, const std::string& method,
 
 Call::~Call() {
   if (call_ != nullptr) {
-    if (!finished_ && !cancelled_) {
-      // Complete any outstanding ops so the CQ can drain.
-      grpc_call_cancel_with_status(call_, GRPC_STATUS_CANCELLED,
-                                   "Call destroyed", nullptr);
-    }
+    // Only reachable when no batch is in flight (pending ops hold a
+    // shared_ptr to this Call), so an unref is all that is needed.
+    grpc_call_cancel_with_status(call_, GRPC_STATUS_CANCELLED, "Call destroyed",
+                                 nullptr);
     grpc_call_unref(call_);
     call_ = nullptr;
-  }
-  if (cq_ != nullptr) {
-    grpc_completion_queue_shutdown(cq_);
-    // Drain remaining events (a pluck CQ also supports next()).
-    for (;;) {
-      grpc_event ev =
-          grpc_completion_queue_next(cq_, gpr_inf_future(GPR_CLOCK_REALTIME),
-                                     nullptr);
-      if (ev.type == GRPC_QUEUE_SHUTDOWN) {
-        break;
-      }
-    }
-    grpc_completion_queue_destroy(cq_);
-    cq_ = nullptr;
   }
   grpc_metadata_array_destroy(&sendInitialMd_);
   grpc_metadata_array_destroy(&recvInitialMd_);
@@ -263,179 +400,234 @@ Call::~Call() {
   grpc_slice_unref(statusDetails_);
 }
 
-void* Call::NextTag() {
-  std::lock_guard<std::mutex> lock(tagMu_);
-  return reinterpret_cast<void*>(nextTag_++);
+bool Call::StartBatch(grpc_op* ops, size_t n, PendingOp* op) {
+  void* tag = static_cast<void*>(op);
+  CompletionService& svc = CompletionService::Instance();
+  svc.Register(tag, op);
+  grpc_call_error err = grpc_call_start_batch(call_, ops, n, tag, nullptr);
+  if (err != GRPC_CALL_OK) {
+    svc.Take(tag);
+    grpc_absl_log_int(GPR_ERROR, "grpc_call_start_batch error=", err);
+    return false;
+  }
+  return true;
 }
 
-grpc_event Call::Pluck(void* tag) {
-  gpr_timespec pluckDeadline;
-  if (gpr_time_cmp(deadline_, gpr_inf_future(GPR_CLOCK_REALTIME)) == 0) {
-    pluckDeadline = gpr_inf_future(GPR_CLOCK_REALTIME);
-  } else {
-    // Small grace period beyond the call deadline so RECV_STATUS_ON_CLIENT
-    // (which fires AT the deadline) can still be plucked.
-    pluckDeadline =
-        gpr_time_add(deadline_, gpr_time_from_seconds(5, GPR_TIMESPAN));
+// Reports a synchronous failure for an op that could not be started: invokes
+// its callback (if any) right away and frees the op.
+bool Call::FailInline(PendingOp* op, int code, const std::string& details) {
+  OpResult r;
+  r.status = Status{code, details};
+  OpCallback cb = op->callback;
+  if (op->type == PendingOp::HEADERS) {
+    std::lock_guard<std::mutex> lock(mu_);
+    headersResult_ = r;
+    headersDone_ = true;
+    cb = headersCallback_;
+    headersCallback_ = nullptr;
   }
-  return grpc_completion_queue_pluck(cq_, tag, pluckDeadline, nullptr);
+  DestroyBuffer(op->sendBuffer);
+  DestroyBuffer(op->recvBuffer);
+  delete op;
+  if (cb) {
+    cb(r);
+  }
+  return true;
 }
 
-Status Call::EventToStatus(const grpc_event& ev) {
-  if (ev.type == GRPC_OP_COMPLETE && ev.success) {
-    return Status();
+// Completion thread. Reads core-owned output fields only after the batch
+// event has been published (core fills them before publishing the event).
+void Call::Complete(PendingOp* op, int success) {
+  OpCallback cb = op->callback;
+  OpResult r;
+  switch (op->type) {
+    case PendingOp::HEADERS: {
+      if (success) {
+        GrpcArrayToMetadata(op->call->recvInitialMd_, &r.metadata);
+      } else {
+        r.status = op->call->cancelled_.load()
+                       ? Status{GRPC_STATUS_CANCELLED, "Cancelled on client"}
+                       : Status{GRPC_STATUS_INTERNAL, "gRPC operation failed"};
+      }
+      // Hand the result to a pending StartRecvHeaders(), or keep it until
+      // one arrives.
+      std::lock_guard<std::mutex> lock(op->call->mu_);
+      op->call->headersResult_ = r;
+      op->call->headersDone_ = true;
+      cb = op->call->headersCallback_;
+      op->call->headersCallback_ = nullptr;
+      break;
+    }
+    case PendingOp::SEND:
+      DestroyBuffer(op->sendBuffer);
+      break;
+    case PendingOp::CLOSE:
+      break;
+    case PendingOp::RECV: {
+      if (!success) {
+        DestroyBuffer(op->recvBuffer);
+        r.status = op->call->cancelled_.load()
+                       ? Status{GRPC_STATUS_CANCELLED, "Cancelled on client"}
+                       : Status{GRPC_STATUS_INTERNAL, "gRPC operation failed"};
+        break;
+      }
+      if (op->recvBuffer == nullptr) {
+        r.eof = true;  // server half-closed
+        break;
+      }
+      grpc_byte_buffer_reader reader;
+      if (grpc_byte_buffer_reader_init(&reader, op->recvBuffer)) {
+        grpc_slice slice;
+        while (grpc_byte_buffer_reader_next(&reader, &slice)) {
+          const uint8_t* begin = GRPC_SLICE_START_PTR(slice);
+          r.message.insert(r.message.end(), begin, begin + GRPC_SLICE_LENGTH(slice));
+          grpc_slice_unref(slice);
+        }
+        grpc_byte_buffer_reader_destroy(&reader);
+      }
+      DestroyBuffer(op->recvBuffer);
+      break;
+    }
+    case PendingOp::FINISH: {
+      // RECV_STATUS_ON_CLIENT reports the real RPC status even when the
+      // batch itself completes with success == 0 (cancelled / deadline).
+      int code = op->call->statusCode_;
+      if (!success && code == GRPC_STATUS_OK) {
+        code = op->call->cancelled_.load() ? GRPC_STATUS_CANCELLED
+                                           : GRPC_STATUS_INTERNAL;
+      }
+      r.code = code;
+      char* details = grpc_slice_to_c_string(op->call->statusDetails_);
+      if (details != nullptr) {
+        r.details = details;
+        gpr_free(details);
+      }
+      GrpcArrayToMetadata(op->call->recvTrailingMd_, &r.metadata);
+      break;
+    }
+    case PendingOp::WATCH:
+      break;  // handled by CompletionService::Run
   }
-  if (cancelled_) {
-    return Status{GRPC_STATUS_CANCELLED, "Cancelled on client"};
+  if (cb) {
+    cb(r);
   }
-  if (ev.type == GRPC_QUEUE_TIMEOUT) {
-    return Status{GRPC_STATUS_DEADLINE_EXCEEDED, "Deadline exceeded"};
-  }
-  return Status{GRPC_STATUS_INTERNAL, "gRPC operation failed"};
 }
 
-Status Call::RecvHeaders(MetadataMap* out) {
-  if (call_ == nullptr) {
-    return Status{GRPC_STATUS_INTERNAL, "Call not created"};
+bool Call::StartRecvHeaders(OpCallback cb) {
+  std::unique_lock<std::mutex> lock(mu_);
+  if (headersDone_) {
+    OpResult r = headersResult_;
+    lock.unlock();
+    if (cb) {
+      cb(r);
+    }
+    return true;
   }
-  if (headersPlucked_) {
-    return Status{GRPC_STATUS_INTERNAL, "Headers already received"};
+  if (headersRequested_) {
+    lock.unlock();
+    if (cb) {
+      OpResult r;
+      r.status = Status{GRPC_STATUS_INTERNAL, "Headers already requested"};
+      cb(r);
+    }
+    return true;
   }
-  headersPlucked_ = true;
-  grpc_event ev = Pluck(reinterpret_cast<void*>(1));
-  Status s = EventToStatus(ev);
-  if (!s.ok()) {
-    return s;
-  }
-  GrpcArrayToMetadata(recvInitialMd_, out);
-  return Status();
+  headersRequested_ = true;
+  headersCallback_ = std::move(cb);
+  return false;
 }
 
-Status Call::Send(const uint8_t* data, size_t len) {
-  if (call_ == nullptr) {
-    return Status{GRPC_STATUS_INTERNAL, "Call not created"};
-  }
+bool Call::StartSend(const uint8_t* data, size_t len, OpCallback cb) {
+  auto* op = new PendingOp();
+  op->type = PendingOp::SEND;
+  op->call = shared_from_this();
+  op->callback = std::move(cb);
+
   grpc_slice slice = grpc_slice_from_copied_buffer(
       reinterpret_cast<const char*>(data), len);
-  grpc_byte_buffer* buffer = grpc_raw_byte_buffer_create(&slice, 1);
+  op->sendBuffer = grpc_raw_byte_buffer_create(&slice, 1);
   grpc_slice_unref(slice);
-
-  grpc_op op;
-  memset(&op, 0, sizeof(op));
-  op.op = GRPC_OP_SEND_MESSAGE;
-  op.data.send_message.send_message = buffer;
-  void* tag = NextTag();
-  grpc_call_error err = grpc_call_start_batch(call_, &op, 1, tag, nullptr);
-  if (err != GRPC_CALL_OK) {
-    grpc_byte_buffer_destroy(buffer);
-    return Status{GRPC_STATUS_INTERNAL,
-                  "grpc_call_start_batch(send) error=" + std::to_string(err)};
+  if (op->sendBuffer == nullptr) {
+    return FailInline(op, GRPC_STATUS_RESOURCE_EXHAUSTED,
+                      "Failed to allocate message buffer");
   }
-  grpc_event ev = Pluck(tag);
-  grpc_byte_buffer_destroy(buffer);
-  return EventToStatus(ev);
+
+  grpc_op o;
+  memset(&o, 0, sizeof(o));
+  o.op = GRPC_OP_SEND_MESSAGE;
+  o.data.send_message.send_message = op->sendBuffer;
+  if (!StartBatch(&o, 1, op)) {
+    return FailInline(op, GRPC_STATUS_INTERNAL, "grpc_call_start_batch(send) failed");
+  }
+  return false;
 }
 
-Status Call::HalfClose() {
-  if (call_ == nullptr) {
-    return Status{GRPC_STATUS_INTERNAL, "Call not created"};
+bool Call::StartHalfClose(OpCallback cb) {
+  auto* op = new PendingOp();
+  op->type = PendingOp::CLOSE;
+  op->call = shared_from_this();
+  op->callback = std::move(cb);
+
+  grpc_op o;
+  memset(&o, 0, sizeof(o));
+  o.op = GRPC_OP_SEND_CLOSE_FROM_CLIENT;
+  if (!StartBatch(&o, 1, op)) {
+    return FailInline(op, GRPC_STATUS_INTERNAL, "grpc_call_start_batch(close) failed");
   }
-  grpc_op op;
-  memset(&op, 0, sizeof(op));
-  op.op = GRPC_OP_SEND_CLOSE_FROM_CLIENT;
-  void* tag = NextTag();
-  grpc_call_error err = grpc_call_start_batch(call_, &op, 1, tag, nullptr);
-  if (err != GRPC_CALL_OK) {
-    return Status{GRPC_STATUS_INTERNAL,
-                  "grpc_call_start_batch(close) error=" + std::to_string(err)};
-  }
-  grpc_event ev = Pluck(tag);
-  return EventToStatus(ev);
+  return false;
 }
 
-Status Call::Recv(std::vector<uint8_t>* out, bool* eof) {
-  *eof = false;
-  if (call_ == nullptr) {
-    return Status{GRPC_STATUS_INTERNAL, "Call not created"};
+bool Call::StartRecv(OpCallback cb) {
+  auto* op = new PendingOp();
+  op->type = PendingOp::RECV;
+  op->call = shared_from_this();
+  op->callback = std::move(cb);
+
+  grpc_op o;
+  memset(&o, 0, sizeof(o));
+  o.op = GRPC_OP_RECV_MESSAGE;
+  o.data.recv_message.recv_message = &op->recvBuffer;
+  if (!StartBatch(&o, 1, op)) {
+    return FailInline(op, GRPC_STATUS_INTERNAL, "grpc_call_start_batch(recv) failed");
   }
-  grpc_byte_buffer* buffer = nullptr;
-  grpc_op op;
-  memset(&op, 0, sizeof(op));
-  op.op = GRPC_OP_RECV_MESSAGE;
-  op.data.recv_message.recv_message = &buffer;
-  void* tag = NextTag();
-  grpc_call_error err = grpc_call_start_batch(call_, &op, 1, tag, nullptr);
-  if (err != GRPC_CALL_OK) {
-    return Status{GRPC_STATUS_INTERNAL,
-                  "grpc_call_start_batch(recv) error=" + std::to_string(err)};
-  }
-  grpc_event ev = Pluck(tag);
-  Status s = EventToStatus(ev);
-  if (!s.ok()) {
-    if (buffer != nullptr) {
-      grpc_byte_buffer_destroy(buffer);
+  return false;
+}
+
+bool Call::StartFinish(OpCallback cb) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (finishStarted_) {
+      OpResult r;
+      r.status = Status{GRPC_STATUS_INTERNAL, "Finish already requested"};
+      if (cb) {
+        cb(r);
+      }
+      return true;
     }
-    return s;
+    finishStarted_ = true;
   }
-  if (buffer == nullptr) {
-    *eof = true;
-    return Status();
-  }
-  grpc_byte_buffer_reader reader;
-  if (grpc_byte_buffer_reader_init(&reader, buffer)) {
-    grpc_slice slice;
-    while (grpc_byte_buffer_reader_next(&reader, &slice)) {
-      const uint8_t* begin = GRPC_SLICE_START_PTR(slice);
-      out->insert(out->end(), begin, begin + GRPC_SLICE_LENGTH(slice));
-      grpc_slice_unref(slice);
-    }
-    grpc_byte_buffer_reader_destroy(&reader);
-  }
-  grpc_byte_buffer_destroy(buffer);
-  return Status();
-}
 
-Status Call::Finish(int* code, std::string* details, MetadataMap* trailing) {
-  if (call_ == nullptr) {
-    return Status{GRPC_STATUS_INTERNAL, "Call not created"};
+  auto* op = new PendingOp();
+  op->type = PendingOp::FINISH;
+  op->call = shared_from_this();
+  op->callback = std::move(cb);
+
+  grpc_op o;
+  memset(&o, 0, sizeof(o));
+  o.op = GRPC_OP_RECV_STATUS_ON_CLIENT;
+  o.data.recv_status_on_client.trailing_metadata = &recvTrailingMd_;
+  o.data.recv_status_on_client.status = &statusCode_;
+  o.data.recv_status_on_client.status_details = &statusDetails_;
+  if (!StartBatch(&o, 1, op)) {
+    return FailInline(op, GRPC_STATUS_INTERNAL, "grpc_call_start_batch(status) failed");
   }
-  if (finished_) {
-    return Status{GRPC_STATUS_INTERNAL, "Call already finished"};
-  }
-  finished_ = true;
-  grpc_op op;
-  memset(&op, 0, sizeof(op));
-  op.op = GRPC_OP_RECV_STATUS_ON_CLIENT;
-  op.data.recv_status_on_client.trailing_metadata = &recvTrailingMd_;
-  op.data.recv_status_on_client.status = &statusCode_;
-  op.data.recv_status_on_client.status_details = &statusDetails_;
-  void* tag = NextTag();
-  grpc_call_error err = grpc_call_start_batch(call_, &op, 1, tag, nullptr);
-  if (err != GRPC_CALL_OK) {
-    return Status{GRPC_STATUS_INTERNAL,
-                  "grpc_call_start_batch(status) error=" + std::to_string(err)};
-  }
-  grpc_event ev = Pluck(tag);
-  if (ev.type == GRPC_QUEUE_TIMEOUT) {
-    *code = GRPC_STATUS_DEADLINE_EXCEEDED;
-    *details = "Deadline exceeded";
-    return Status();
-  }
-  // Even when ev.success == 0 (cancelled / failed), the status fields are
-  // populated by RECV_STATUS_ON_CLIENT — report the real RPC status.
-  *code = static_cast<int>(statusCode_);
-  char* detailsStr = grpc_slice_to_c_string(statusDetails_);
-  *details = detailsStr != nullptr ? detailsStr : "";
-  gpr_free(detailsStr);
-  GrpcArrayToMetadata(recvTrailingMd_, trailing);
-  return Status();
+  return false;
 }
 
 void Call::Cancel(int code, const std::string& details) {
-  if (call_ == nullptr || cancelled_) {
+  if (call_ == nullptr || cancelled_.exchange(true)) {
     return;
   }
-  cancelled_ = true;
   grpc_call_cancel_with_status(call_, static_cast<grpc_status_code>(code),
                                details.c_str(), nullptr);
 }

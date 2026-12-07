@@ -14,22 +14,19 @@
  */
 
 /**
- * Server-side call types.
+ * Server-side call *types* from upstream grpc-node.
  *
- * NOTE: @ohos/grpc 2.x is a client-only library (the gRPC C core transport
- * does not expose a server surface on OpenHarmony). These types are kept so
- * that shared code and generated type definitions continue to compile; the
- * Server implementation itself throws when used.
+ * @ohos/grpc is a client library and has no Server implementation. These
+ * types exist only because they are part of the client surface
+ * (CallOptions.parent / CallOptions.propagate_flags).
  */
 
-import { Status } from './constants';
-import type { Deserialize, Serialize } from './make-client';
-import { Metadata } from './metadata';
-import type { ObjectReadable, ObjectWritable } from './object-stream';
 import type { StatusObject, PartialStatusObject } from './call-interface';
 import type { Deadline } from './deadline';
+import type { Metadata } from './metadata';
+import type { ObjectReadable, ObjectWritable } from './object-stream';
 
-export type ServerStatusResponse = Partial<StatusObject>;
+export type ServerStatusResponse = PartialStatusObject;
 
 export type ServerErrorResponse = ServerStatusResponse & Error;
 
@@ -51,39 +48,15 @@ export type ServerReadableStream<RequestType, ResponseType> =
   ServerSurfaceCall & ObjectReadable<RequestType>;
 export type ServerWritableStream<RequestType, ResponseType> =
   ServerSurfaceCall &
-    ObjectWritable<ResponseType> & {
-      request: RequestType;
-      end: (metadata?: Metadata) => void;
-    };
+  ObjectWritable<ResponseType> & {
+    request: RequestType;
+    end: (metadata?: Metadata) => void;
+  };
 export type ServerDuplexStream<RequestType, ResponseType> = ServerSurfaceCall &
   ObjectReadable<RequestType> &
   ObjectWritable<ResponseType> & { end: (metadata?: Metadata) => void };
 
-export function serverErrorToStatus(
-  error: ServerErrorResponse | ServerStatusResponse,
-  overrideTrailers?: Metadata | undefined
-): PartialStatusObject {
-  const status: PartialStatusObject = {
-    code: Status.UNKNOWN,
-    details: 'message' in error ? error.message : 'Unknown Error',
-    metadata: overrideTrailers ?? error.metadata ?? null,
-  };
-
-  if (
-    'code' in error &&
-    typeof error.code === 'number' &&
-    Number.isInteger(error.code)
-  ) {
-    status.code = error.code;
-
-    if ('details' in error && typeof error.details === 'string') {
-      status.details = error.details!;
-    }
-  }
-  return status;
-}
-
-// Unary response callback signature.
+/** Unary response callback signature (upstream name: grpc.sendUnaryData). */
 export type sendUnaryData<ResponseType> = (
   error: ServerErrorResponse | ServerStatusResponse | null,
   value?: ResponseType | null,
@@ -91,24 +64,20 @@ export type sendUnaryData<ResponseType> = (
   flags?: number,
 ) => void;
 
-// User provided handler for unary calls.
 export type handleUnaryCall<RequestType, ResponseType> = (
   call: ServerUnaryCall<RequestType, ResponseType>,
   callback: sendUnaryData<ResponseType>
 ) => void;
 
-// User provided handler for client streaming calls.
 export type handleClientStreamingCall<RequestType, ResponseType> = (
   call: ServerReadableStream<RequestType, ResponseType>,
   callback: sendUnaryData<ResponseType>
 ) => void;
 
-// User provided handler for server streaming calls.
 export type handleServerStreamingCall<RequestType, ResponseType> = (
   call: ServerWritableStream<RequestType, ResponseType>
 ) => void;
 
-// User provided handler for bidirectional streaming calls.
 export type handleBidiStreamingCall<RequestType, ResponseType> = (
   call: ServerDuplexStream<RequestType, ResponseType>
 ) => void;
@@ -119,42 +88,9 @@ export type HandleCall<RequestType, ResponseType> =
   | handleServerStreamingCall<RequestType, ResponseType>
   | handleBidiStreamingCall<RequestType, ResponseType>;
 
-export interface UnaryHandler<RequestType, ResponseType> {
-  func: handleUnaryCall<RequestType, ResponseType>;
-  serialize: Serialize<ResponseType>;
-  deserialize: Deserialize<RequestType>;
-  type: 'unary';
-  path: string;
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type UntypedHandleCall = HandleCall<any, any>;
+export interface UntypedServiceImplementation {
+  [name: string]: UntypedHandleCall;
 }
-
-export interface ClientStreamingHandler<RequestType, ResponseType> {
-  func: handleClientStreamingCall<RequestType, ResponseType>;
-  serialize: Serialize<ResponseType>;
-  deserialize: Deserialize<RequestType>;
-  type: 'clientStream';
-  path: string;
-}
-
-export interface ServerStreamingHandler<RequestType, ResponseType> {
-  func: handleServerStreamingCall<RequestType, ResponseType>;
-  serialize: Serialize<ResponseType>;
-  deserialize: Deserialize<RequestType>;
-  type: 'serverStream';
-  path: string;
-}
-
-export interface BidiStreamingHandler<RequestType, ResponseType> {
-  func: handleBidiStreamingCall<RequestType, ResponseType>;
-  serialize: Serialize<ResponseType>;
-  deserialize: Deserialize<RequestType>;
-  type: 'bidi';
-  path: string;
-}
-
-export type Handler<RequestType, ResponseType> =
-  | UnaryHandler<RequestType, ResponseType>
-  | ClientStreamingHandler<RequestType, ResponseType>
-  | ServerStreamingHandler<RequestType, ResponseType>
-  | BidiStreamingHandler<RequestType, ResponseType>;
-
-export type HandlerType = 'bidi' | 'clientStream' | 'serverStream' | 'unary';
+/* eslint-enable @typescript-eslint/no-explicit-any */

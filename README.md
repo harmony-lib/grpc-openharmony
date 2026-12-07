@@ -1,9 +1,9 @@
 # grpc-openharmony
 
-OpenHarmony/HarmonyOS 上的 gRPC 客户端库与演示工程。基于 gRPC C core（1.78.1 预编译静态库，含 BoringSSL），对外提供与 **grpc-node（@grpc/grpc-js）一致的前端 API**，支持 **TCP 明文（h2c）** 与 **SSL/TLS**（真实证书校验）两种传输。
+OpenHarmony/HarmonyOS 上的 gRPC **客户端**库与演示工程。基于 gRPC C core（1.78.1 预编译静态库，含 BoringSSL），对外提供与 **grpc-node（@grpc/grpc-js）一致的客户端 API**，支持 **TCP 明文（h2c）** 与 **SSL/TLS**（真实证书校验）两种传输。
 
 - 库模块：`library`，包名 **`@ohos/grpc`**
-- 演示模块：`entry`（保留原基础示例 + 新增 grpc-node 风格四模式演示页）
+- 演示模块：`entry`（9 个功能测试页，首页统一设置服务器地址与传输方式）
 - 测试服务端：`grpc-server`（Go，实现全部 10 个 RPC，支持明文/TLS）
 
 ## 快速开始
@@ -13,7 +13,7 @@ OpenHarmony/HarmonyOS 上的 gRPC 客户端库与演示工程。基于 gRPC C co
 ```bash
 cd grpc-server
 
-# TCP 明文（默认，兼容原基础示例），监听 0.0.0.0:8088
+# TCP 明文，监听 0.0.0.0:8088
 go run .
 
 # SSL/TLS：先生成自签证书（一次），再以 TLS 模式启动
@@ -32,22 +32,30 @@ go run ./cmd/smoketest -tls       # TLS（真实证书校验）
 ### 2. 构建应用
 
 ```bash
-# ohpm install 后如提示 protobufjs 类型错误，执行一次声明补丁（见下文"注意事项"）
-node scripts/patch-protobufjs-dts.js
-
-devecocli build          # 或在 DevEco Studio 中构建
+devecocli build                   # 或在 DevEco Studio 中构建
+devecocli build --build-mode release
 ```
 
 - API 12（5.0.0(12)），仅 `arm64-v8a`；hvigor modelVersion 6.1.1。
 - 构建时 hvigor 自动执行 turbo-trans-protobuf 代码生成（见下文）。
 
-### 3. 演示页
+### 3. 功能测试页
 
-- **首页**：原基础示例（protobufjs + `buildRpcImpl`，点击文本发起 Add/Subtract），保持不变。
-- **gRPC 客户端演示（grpc-node 风格）**：首页按钮进入 `pages/GrpcNodeDemo`。
-  - 可编辑服务器地址，开关切换 **TCP 明文 / SSL/TLS**；
-  - 覆盖一元、服务端流、客户端流、双向流四种模式（Add/Subtract、Fibonacci、Sum、BatchCalculate、RealtimeCalculate、TransformPipeline、ListHistory），含 metadata、错误码展示。
-  - SSL 模式要求服务端以 `go run . -tls` 启动。
+首页设置服务器地址（`host:port`）、切换 TCP 明文 / SSL/TLS，并可直接做连接测试（`waitForReady`）。
+
+| 页面 | 验证内容 |
+| --- | --- |
+| 001 四种通信模式 | 一元 / 服务端流 / 客户端流 / 双向流各一次完整调用 |
+| 002 一元计算与 Metadata | Add / Subtract / Multiply / Divide；请求 metadata、响应头 metadata |
+| 003 服务端流 | `metadata → data → status → end` 事件序列、暂停模式 `read()`、中途 `cancel()` |
+| 004 客户端流 | `write()` 回调、`finish` 事件、`BatchCalculate`、空流、发送中取消 |
+| 005 双向流 | 边发边收、定时发送、ping-pong 逐条交互 |
+| 006 错误与状态码 | `INVALID_ARGUMENT`、流中途出错、业务级错误、`UNIMPLEMENTED`、`UNAVAILABLE` |
+| 007 超时与取消 | deadline（`DEADLINE_EXCEEDED`）、`cancel()`（`CANCELLED`）、`waitForReady` |
+| 008 通道状态与 TLS | 连接状态轮询、`waitForReady`、TCP/TLS 握手不匹配、通道选项 |
+| 009 并发调用 | 同一 channel 上并发一元 / 服务端流 / 双向流 |
+
+SSL 模式要求服务端以 `go run . -tls` 启动。
 
 ## 前端 API（与 grpc-node 一致）
 
@@ -65,17 +73,23 @@ const tlsClient = new calculation.CalculationServiceClient(
   grpc.credentials.createSsl(serverCertPem),
   { 'grpc.ssl_target_name_override': 'localhost' });
 
-// 一元（回调风格，可带 Metadata / CallOptions）
+// 一元（回调风格，可带 Metadata；deadline 通过 Metadata options 设置）
 client.Add({ num1: 10, num2: 32 }, (err, resp) => { /* err.code / err.details */ });
+const md = new grpc.Metadata();
+md.set('x-request-id', 'req-1');
+md.getOptions().deadline = 2000;
+client.Subtract({ num1: 42, num2: 7 }, md, (err, resp) => { /* ... */ });
 
-// 服务端流
-const fib = client.Fibonacci({ count: 10 });
+// 服务端流（流式方法可直接传 CallOptions）
+const fib = client.Fibonacci({ count: 10 }, { deadline: 5000 });
+fib.on('metadata', (md) => { /* 响应头 */ });
 fib.on('data', (msg) => { /* ... */ });
+fib.on('status', (st) => { /* st.code / st.details / st.metadata（trailer）*/ });
 fib.on('error', (err) => { /* ... */ });
 fib.on('end', () => { /* ... */ });
 
 // 客户端流（结果只走回调）
-const sum = client.Sum((err, resp) => { /* resp.total/count/average */ });
+const sum = client.Sum((err, resp) => { /* resp.total / count / average */ });
 sum.write(new calculation.NumberRequest({ value: 1 }));
 sum.end();
 
@@ -88,21 +102,31 @@ rt.end();
 client.close();
 ```
 
-语义要点（与 @grpc/grpc-js 对齐）：
+提供的接口（上游客户端部分）：
 
-- `createInsecure()` 为真正的 h2c 明文；`createSsl(rootCerts, privateKey?, certChain?, verifyOptions?)` 参数可为 PEM 内容或文件路径。
-- C core 始终校验服务端证书；自签演示需传服务端 PEM 作根证书，并用 `grpc.ssl_target_name_override` 固定校验主机名。`rejectUnauthorized:false` 不支持（会抛错）。
-- 错误以真实 gRPC 状态码返回（`ServiceError.code/details/metadata`）。
-- 流事件：`data` / `error` / `end` / `status` / `metadata`（`response` 为 `metadata` 别名）。
-- `close()`：可写/双向流等价 `end()`，只读流等价 `cancel()`；支持 `waitForReady`、deadline（`CallOptions.deadline`）。
-- 服务端 API 不在本库范围内（调用会抛错）。
+- `credentials`：`createInsecure` / `createSsl` / `createFromSecureContext` / `createFromMetadataGenerator` / `createFromGoogleCredential` / `createEmpty` / `combineChannelCredentials` / `combineCallCredentials`
+- `Client`、`makeGenericClientConstructor`（`makeClientConstructor`）、`loadPackageDefinition`、`closeClient`、`waitForClientReady`、`getClientChannel`
+- `Metadata`、`status`、`connectivityState`、`logVerbosity`、`propagate`、`compressionAlgorithms`
+- 客户端拦截器：`Interceptor`、`InterceptorProvider`、`ListenerBuilder`、`RequesterBuilder`、`InterceptingCall` 等
+- `setLogger` / `setLogVerbosity`
+- 类型：`ChannelOptions`、`CallOptions`、`ServiceDefinition`、`MethodDefinition`、`ServiceError`、`StatusObject`、`ClientUnaryCall` / `ClientReadableStream` / `ClientWritableStream` / `ClientDuplexStream` 等
+
+语义要点：
+
+- `createInsecure()` 为 h2c 明文；`createSsl(rootCerts, privateKey?, certChain?, verifyOptions?)` 参数可为 PEM 内容或文件路径。
+- C core 始终校验服务端证书；自签服务端需把其证书 PEM 作为根证书，并用 `grpc.ssl_target_name_override` 固定校验主机名。`rejectUnauthorized:false` 与 `checkServerIdentity` 不支持（传入会抛错）。
+- 错误携带真实 gRPC 状态码（`ServiceError.code / details / metadata`）。
+- 流事件：`metadata` / `data` / `status` / `error` / `end`；可写流另有 `finish`。
+- deadline：流式方法通过 `CallOptions.deadline`（或 `grpc.timeout_ms` / `grpc.deadline`），一元方法通过 `metadata.getOptions().deadline`；`waitForReady` 同理。
+- `close()`：可写/双向流等价 `end()`，只读流等价 `cancel()`。
+- 不包含服务端 API（`Server`、服务端凭据与拦截器）、channelz/admin，以及动态加载 `load` / `loadObject`（消息代码在构建期生成）。
 
 ## Protobuf 转换方案（turbo-trans-protobuf + gRPC 插件）
 
-采用 `ohos_grpc_node/README.md` 的方案二，构建期自动生成，无需手工维护序列化代码：
+构建期自动生成，无需手工维护序列化代码：
 
 1. proto 文件放入 `entry/src/main/ets/turbo-trans-protobuf-generated/`（当前为 `calculation.proto`，10 个 RPC 覆盖四种模式）。
-2. 根 `hvigorfile.ts` 注册 `turboTransProtobufPlugin`（依赖 `@hadss/turbo-trans-protobuf-plugin` 1.0.0-rc.4，见 `hvigor/hvigor-config.json5`）。
+2. 根 `hvigorfile.ts` 注册 `turboTransProtobufPlugin`（依赖 `@hadss/turbo-trans-protobuf-plugin`，见 `hvigor/hvigor-config.json5`）。
 3. gRPC 插件二进制随仓库携带于 `tools/protoc-gen-ArkTS/`，`hvigorfile.ts` 构建前自动部署到 `.hvigor/cache/protoc-gen-ArkTS/`（protoc 与 ArkTS 基础插件由 turbo 插件自动下载）。
 4. 生成 `calculation.ets`：ArkTS 消息类 + `serviceDef` + **grpc-node 风格 `CalculationServiceClient`**，其导入契约即本库：
 
@@ -119,35 +143,45 @@ cd grpc-server
 protoc -I=pb --go_out=pb --go-grpc_out=pb pb/calculation.proto
 ```
 
+## 原生层设计（稳定性）
+
+原生层只有一个 `libgrpc_napi.so`，分为两部分：
+
+- `grpc_core.cpp/.h`：gRPC C core 封装（Channel、Call、完成队列与完成线程），承载全部逻辑。
+- `grpc_napi.cpp`：薄 NAPI 桥，只做参数校验、调用非阻塞的 core 方法、经 `napi_threadsafe_function` 结算 Promise；所有导出都有异常防护。
+
+要点：
+
+- 所有 batch 在 JS 线程发起（`grpc_call_start_batch` 非阻塞），同一 call 上的操作天然串行，其他线程不触碰 `grpc_call`。
+- 单一完成线程 + 共享 completion queue 负责分发完成事件，不占用 libuv 线程池，任意数量的并发流都不会阻塞 JS 运行时。
+- 每个进行中的操作持有 `Call` 的 `shared_ptr`，保证有 batch 在途时 `grpc_call` 不会被销毁。
+- 核心代码不使用 `abort()` / `GPR_ASSERT`，失败以状态值或异常报告，由 NAPI 层转成 JS 错误。
+- 连接状态监听使用 C core 的 `grpc_channel_watch_connectivity_state`（非轮询）。
+
 ## 工程结构
 
 ```
 library/                     # @ohos/grpc（HAR）
-  Index.ts                   # 入口：grpc 命名空间 + 兼容旧导出
-  src/main/ts/               # grpc-js 风格 TS 门面（client/call/channel/metadata/credentials…）
+  Index.ts                   # 入口
+  src/main/ts/               # grpc-node 风格 TS 门面（client / call / channel / metadata / credentials / interceptors）
   src/main/cpp/
-    grpc_core.cpp/.h         # gRPC C core 封装（每调用私有 pluck CQ，libuv 线程异步）
-    grpc_napi.cpp            # v2 NAPI 桥（grpcChannelCreate/grpcCallCreate… 11 个导出）
-    napi_init.cpp            # 模块注册（liblibrary.so），含旧版 grpcUnaryCall
-    core/ napi/              # 旧版框架原生实现（保留，向后兼容）
+    grpc_core.cpp/.h         # gRPC C core 封装
+    grpc_napi.cpp            # NAPI 桥（grpcChannelCreate / grpcCallCreate / grpcCallSend … 12 个导出）
+    napi_init.cpp            # 模块注册（libgrpc_napi.so）
+    types/libgrpc_napi/      # NAPI 类型声明
     thirdparty/grpc/         # grpc 1.78.1 预编译静态库（Git LFS）
 entry/                       # 演示 HAP
-  src/main/ets/pages/Index.ets          # 原基础示例（保留）
-  src/main/ets/pages/GrpcNodeDemo.ets   # grpc-node 风格四模式演示（TCP/SSL 切换）
-  src/main/ets/utils/GrpcTls.ets        # TLS 凭据助手
+  src/main/ets/pages/        # Index + 001 ~ 009 功能测试页
+  src/main/ets/components/   # DemoWidgets（顶栏 / 按钮 / 日志区）
+  src/main/ets/utils/        # DemoKit（客户端工厂、日志）、GrpcTls（TLS 凭据）
   src/main/ets/turbo-trans-protobuf-generated/  # proto + 生成代码
 grpc-server/                 # Go 测试服务端（10 RPC，明文/TLS）
   cmd/gencert/               # 自签证书生成
   cmd/smoketest/             # 全 RPC 冒烟测试
 tools/protoc-gen-ArkTS/      # gRPC protoc 插件二进制（构建时自动部署）
-protobufjs/index.d.ts        # 合并后的 protobufjs 类型声明（见下）
-scripts/patch-protobufjs-dts.js
 ```
 
 ## 注意事项
 
-- **protobufjs 声明补丁**：`@ohos/protobufjs` 3.0.1 的 `index.d.ts` 缺少 `Root.load/loadSync`、`toDescriptor`、`descriptor` 命名空间声明（运行时存在）。仓库根 `protobufjs/index.d.ts` 为合并后的完整声明；`ohpm install` 后如被还原则执行 `node scripts/patch-protobufjs-dts.js`。
-- 旧接口（`buildRpcImpl`、`grpcUnaryCall`、`ets/grpc` 框架）全部保留，原基础示例不受影响；新代码请使用 `grpc` 命名空间。
-- 原生层为单一 `liblibrary.so`、单一 gRPC core 实例；v2 桥导出带 `grpc` 前缀，避免与旧桥接函数重名。
 - 预编译 `.a` 由 Git LFS 管理，克隆后需 `git lfs pull`。
-- 真机运行需 hdc 可用（当前环境 hdc.exe 签名异常时，可用 DevEco Studio 运行）。
+- 真机运行需 hdc 可用（hdc.exe 签名异常时，可用 DevEco Studio 运行）。

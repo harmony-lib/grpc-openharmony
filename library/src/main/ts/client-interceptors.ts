@@ -28,6 +28,7 @@ import {
   Call,
 } from './call-interface';
 import { Status } from './constants';
+import { Deadline } from './deadline';
 import { Channel } from './channel';
 import { CallOptions } from './client';
 import { ClientMethodDefinition } from './make-client';
@@ -187,10 +188,8 @@ export interface InterceptorOptions extends CallOptions {
 }
 
 /**
- * Aligned with upstream @grpc/grpc-js. The 1.x fork methods
- * sendMessage(rpcType, message, ca, cert, key) and getStream() are removed:
- * TLS material belongs to channel credentials, and the native transport does
- * not expose raw HTTP/2 streams.
+ * Mirrors upstream @grpc/grpc-js. TLS material belongs to channel
+ * credentials, not to individual calls.
  */
 export interface InterceptingCallInterface {
   cancelWithStatus(status: Status, details: string): void;
@@ -346,7 +345,18 @@ export class InterceptingCall implements InterceptingCallInterface {
 }
 
 function getCall(channel: Channel, path: string, options: CallOptions): Call {
-  const deadline = options.deadline ?? Infinity;
+  let deadline: Deadline = options.deadline ?? Infinity;
+  // grpc-node per-call channel options (the generated unary overloads only
+  // expose metadata, so a deadline can also be passed through metadata options
+  // or CallOptions in these two forms).
+  const timeoutMs = options['grpc.timeout_ms'];
+  if (typeof timeoutMs === 'number' && timeoutMs >= 0) {
+    deadline = timeoutMs;
+  }
+  const absolute = options['grpc.deadline'];
+  if (typeof absolute === 'number' || absolute instanceof Date) {
+    deadline = absolute;
+  }
   const host = options.host;
   const parent = options.parent ?? null;
   const propagateFlags = options.propagate_flags;

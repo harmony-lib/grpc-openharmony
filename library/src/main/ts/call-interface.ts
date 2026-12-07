@@ -20,21 +20,11 @@ import { Metadata } from './metadata';
 import { ServerSurfaceCall } from './server-call';
 import { Buffer } from './wrapper/buffer';
 
-/**
- * Legacy transport context from @ohos/grpc 1.x. Accepted for backward
- * compatibility but ignored: the gRPC C core multiplexes all calls over a
- * single connection natively, so fdReuse has no effect.
- */
-export interface TransportCallContext {
-  fdReuse?: boolean;
-}
-
 export interface CallStreamOptions {
   deadline: Deadline;
   flags: number;
   host: string;
   parentCall: ServerSurfaceCall | null;
-  transportCallContext?: TransportCallContext | undefined;
 }
 
 export type PartialCallStreamOptions = Partial<CallStreamOptions>;
@@ -173,9 +163,7 @@ export interface MessageContext {
 
 /**
  * The interface for a call object, as used by the client interceptor chain.
- * Aligned with upstream @grpc/grpc-js: the legacy fork methods
- * sendMessage(rpcType, ..., ca, cert, key), sendMessageWithContext with TLS
- * material and getStream() have been removed.
+ * Aligned with upstream @grpc/grpc-js.
  */
 export interface Call {
   cancelWithStatus(status: Status, details: string): void;

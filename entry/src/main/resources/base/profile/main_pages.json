@@ -1,6 +1,14 @@
 {
   "src": [
     "pages/Index",
-    "pages/GrpcNodeDemo"
+    "pages/001_FourModesPage",
+    "pages/002_UnaryComputePage",
+    "pages/003_ServerStreamPage",
+    "pages/004_ClientStreamPage",
+    "pages/005_DuplexStreamPage",
+    "pages/006_ErrorPage",
+    "pages/007_DeadlineCancelPage",
+    "pages/008_ChannelTlsPage",
+    "pages/009_ConcurrencyPage"
   ]
 }

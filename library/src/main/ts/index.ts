@@ -13,12 +13,22 @@
  * limitations under the License.
  */
 
+/**
+ * Public surface of @ohos/grpc: the client-side API of upstream
+ * @grpc/grpc-js (@grpc/grpc-node). Message code and service clients are
+ * generated at build time (@hadss/turbo-trans-protobuf + gRPC plugin).
+ *
+ * Not provided (no use on a pure client): Server, server credentials,
+ * interceptors for servers, channelz / admin services, `load` / `loadObject`.
+ */
+
 import {
   ClientDuplexStream,
   ClientReadableStream,
   ClientUnaryCall,
   ClientWritableStream,
   ServiceError,
+  SurfaceCall,
 } from './call';
 import { CallCredentials, OAuth2Client } from './call-credentials';
 import { StatusObject } from './call-interface';
@@ -43,35 +53,36 @@ import {
   MethodDefinition,
   Serialize,
   ServiceDefinition,
+  GrpcObject,
+  ServiceClientConstructor,
+  ProtobufTypeDefinition,
 } from './make-client';
 import { Metadata, MetadataOptions, MetadataValue } from './metadata';
 import {
-  ConnectionInjector,
-  Server,
-  ServerOptions,
-  UntypedHandleCall,
-  UntypedServiceImplementation,
-} from './server';
-import { KeyCertPair, ServerCredentials } from './server-credentials';
-import { StatusBuilder } from './status-builder';
-import {
-  handleBidiStreamingCall,
-  handleServerStreamingCall,
-  handleClientStreamingCall,
-  handleUnaryCall,
-  sendUnaryData,
   ServerUnaryCall,
   ServerReadableStream,
   ServerWritableStream,
   ServerDuplexStream,
   ServerErrorResponse,
+  sendUnaryData,
 } from './server-call';
-import { Console } from './logging'
 import { Deadline } from './deadline';
-
-export { OAuth2Client };
+import {
+  Requester,
+  ListenerBuilder,
+  RequesterBuilder,
+  Interceptor,
+  InterceptorOptions,
+  InterceptorProvider,
+  InterceptingCall,
+  InterceptorConfigurationError,
+  NextCall,
+} from './client-interceptors';
+import { Listener, InterceptingListener } from './call-interface';
 
 /**** Client Credentials ****/
+
+export { OAuth2Client };
 
 // Using assign only copies enumerable properties, which is what we want
 export const credentials = {
@@ -120,8 +131,6 @@ export const credentials = {
 /**** Metadata ****/
 
 export { Metadata, MetadataOptions, MetadataValue };
-export { TransportCallContext } from './call-interface';
-export { LogUtils } from './log-utils';
 
 /**** Constants ****/
 
@@ -131,7 +140,6 @@ export {
   ConnectivityState as connectivityState,
   Propagate as propagate,
   CompressionAlgorithms as compressionAlgorithms,
-  // TODO: Other constants as well
 };
 
 /**** Client ****/
@@ -174,6 +182,7 @@ export {
   ClientReadableStream,
   ClientWritableStream,
   ClientDuplexStream,
+  SurfaceCall,
   CallOptions,
   MethodDefinition,
   StatusObject,
@@ -184,18 +193,7 @@ export {
   ServerDuplexStream,
   ServerErrorResponse,
   ServiceDefinition,
-  UntypedHandleCall,
-  UntypedServiceImplementation,
   VerifyOptions,
-};
-
-/**** Server ****/
-
-export {
-  handleBidiStreamingCall,
-  handleServerStreamingCall,
-  handleUnaryCall,
-  handleClientStreamingCall,
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -206,23 +204,9 @@ export type Call =
   | ClientDuplexStream<any, any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/**** Unimplemented function stubs ****/
+/**** Logging ****/
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-export const loadObject = (value: any, options: any): never => {
-  throw new Error(
-    'Not available in this library. Use @grpc/proto-loader and loadPackageDefinition instead'
-  );
-};
-
-export const load = (filename: any, format: any, options: any): never => {
-  throw new Error(
-    'Not available in this library. Use @grpc/proto-loader and loadPackageDefinition instead'
-  );
-};
-
-export const setLogger = (logger: Partial<Console>): void => {
+export const setLogger = (logger: Partial<logging.Console>): void => {
   logging.setLogger(logger);
 };
 
@@ -230,19 +214,11 @@ export const setLogVerbosity = (verbosity: LogVerbosity): void => {
   logging.setLoggerVerbosity(verbosity);
 };
 
-export { ConnectionInjector, Server, ServerOptions };
-export { ServerCredentials };
-export { KeyCertPair };
-
-export const getClientChannel = (client: Client) => {
-  return Client.prototype.getChannel.call(client);
-};
-
-export { StatusBuilder };
-
-export { Listener, InterceptingListener } from './call-interface';
+/**** Interceptors ****/
 
 export {
+  Listener,
+  InterceptingListener,
   Requester,
   ListenerBuilder,
   RequesterBuilder,
@@ -252,51 +228,18 @@ export {
   InterceptingCall,
   InterceptorConfigurationError,
   NextCall,
-} from './client-interceptors';
+};
+
+/**** Service definition types ****/
 
 export {
   GrpcObject,
   ServiceClientConstructor,
   ProtobufTypeDefinition,
-} from './make-client';
+};
 
 export { ChannelOptions } from './channel-options';
 
-export { getChannelzServiceDefinition, getChannelzHandlers } from './channelz';
-
-export { addAdminServicesToServer } from './admin';
-
-export {
-  ServiceConfig,
-  LoadBalancingConfig,
-  MethodConfig,
-  RetryPolicy,
-} from './service-config';
-
-export {
-  ServerListener,
-  FullServerListener,
-  ServerListenerBuilder,
-  Responder,
-  FullResponder,
-  ResponderBuilder,
-  ServerInterceptingCallInterface,
-  ServerInterceptingCall,
-  ServerInterceptor,
-} from './server-interceptors';
-
-import * as experimental from './experimental';
-export { experimental };
-
-// Name resolution, load balancing and channelz registration are handled
-// natively by the gRPC C core in 2.x; the pure-TS resolver/load-balancer
-// setup hooks no longer exist.
-
-import * as loader from './proto-loader'
-export { loader }
-
-import { path } from './wrapper/path'
-
-export { path }
-
-export * from './make-client'
+export const getClientChannel = (client: Client) => {
+  return Client.prototype.getChannel.call(client);
+};

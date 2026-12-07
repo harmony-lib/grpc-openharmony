@@ -69,14 +69,18 @@ export interface UnaryCallback<ResponseType> {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export interface CallOptions {
   deadline?: Deadline;
+  /** grpc-node per-call deadline: relative timeout in milliseconds. */
+  'grpc.timeout_ms'?: number;
+  /** grpc-node per-call deadline: absolute point in time. */
+  'grpc.deadline'?: Deadline;
   /**
-   * Legacy 1.x option, accepted but ignored: the gRPC C core multiplexes all
-   * calls over a single connection natively.
+   * Accepted for interface parity with upstream. The gRPC C core multiplexes
+   * all calls over a connection natively.
    */
   fdReuse?: boolean;
   /**
-   * Legacy 1.x option, accepted but ignored: the C core handles large
-   * messages natively (see grpc.max_receive_message_length).
+   * Accepted for interface parity with upstream. Large messages are handled
+   * natively (see grpc.max_receive_message_length).
    */
   recvLargeDataFlags?: number;
   /**
@@ -129,15 +133,9 @@ function getErrorStackString(error: Error): string {
 
 /**
  * A generic gRPC client. Primarily useful as a base class for all generated
- * clients.
- *
- * 2.x behaviour notes (breaking changes from @ohos/grpc 1.x):
- *  - Errors always carry the real gRPC status code and decoded details
- *    (the legacy UNIMPLEMENTED(12) + metadata-JSON mask and the
- *    'grpc-node.compatible_error_format' option are gone).
- *  - Streams are real multi-listener EventEmitters; 'response' is emitted as
- *    an alias of 'metadata' for compatibility with 1.x demos.
- *  - Client-stream results are delivered through the callback only.
+ * clients. Errors always carry the real gRPC status code and decoded
+ * details; the result of a client-streaming call is delivered through its
+ * callback only (as upstream).
  */
 export class Client {
   private readonly [CHANNEL_SYMBOL]: Channel;
@@ -223,15 +221,20 @@ export class Client {
     setTimeout(checkState, 0);
   }
 
-  /** Merges Metadata waitForReady option into the call options. */
+  /** Merges waitForReady / deadline options carried by Metadata into the call options. */
   private finalizeCallOptions(
     metadata: Metadata,
     options: CallOptions
   ): CallOptions {
-    if (metadata.getOptions().waitForReady && !options.waitForReady) {
-      return Object.assign({}, options, { waitForReady: true });
+    const mdOptions = metadata.getOptions();
+    let merged: CallOptions = options;
+    if (mdOptions.waitForReady && !options.waitForReady) {
+      merged = Object.assign({}, merged, { waitForReady: true });
     }
-    return options;
+    if (mdOptions.deadline !== undefined && options.deadline === undefined) {
+      merged = Object.assign({}, merged, { deadline: mdOptions.deadline });
+    }
+    return merged;
   }
 
   private checkOptionalUnaryResponseArguments<ResponseType>(
@@ -362,8 +365,6 @@ export class Client {
     call.start(callProperties.metadata, {
       onReceiveMetadata: metadata => {
         emitter.emit('metadata', metadata);
-        // 1.x demo compatibility alias.
-        emitter.emit('response', metadata);
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onReceiveMessage(message: any) {
@@ -490,17 +491,13 @@ export class Client {
     call.start(callProperties.metadata, {
       onReceiveMetadata: metadata => {
         emitter.emit('metadata', metadata);
-        // 1.x demo compatibility alias.
-        emitter.emit('response', metadata);
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onReceiveMessage(message: any) {
         responseMessage = message;
       },
       onReceiveStatus(status: StatusObject) {
-        // The result is delivered through the callback only (upstream
-        // behaviour; 1.x additionally fired on('data'), causing double
-        // delivery).
+        // The result is delivered through the callback only, as upstream.
         let error: ServiceError | null = null;
         if (status.code === Status.OK) {
           if (responseMessage === null) {
@@ -524,8 +521,6 @@ export class Client {
           emitter.emit('error', error);
         } else {
           responseCallback(null, responseMessage!);
-          // 1.x demo compatibility: 'end' fires on successful completion.
-          emitter.emit('end');
         }
         callerStackError = null;
         responseMessage = null;
@@ -627,8 +622,6 @@ export class Client {
     call.start(callProperties.metadata, {
       onReceiveMetadata(metadata: Metadata) {
         stream.emit('metadata', metadata);
-        // 1.x demo compatibility alias.
-        stream.emit('response', metadata);
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onReceiveMessage(message: any) {
@@ -715,8 +708,6 @@ export class Client {
     call.start(callProperties.metadata, {
       onReceiveMetadata(metadata: Metadata) {
         stream.emit('metadata', metadata);
-        // 1.x demo compatibility alias.
-        stream.emit('response', metadata);
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onReceiveMessage(message: any) {
