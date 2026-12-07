@@ -121,7 +121,6 @@ client.close();
 - `getAuthContext()`：所有调用对象均可取，TLS 通道上返回 `{ transportSecurityType: 'ssl' }`，最终状态到达后始终可用。
 - 通道选项：所有 `grpc.*` 前缀、值为字符串或整数的选项按名称透传给 C core（如 `grpc.max_receive_message_length`、`grpc.keepalive_time_ms`、`grpc.default_authority`），C core 忽略未知的名称；`grpc-node.*` 仅存在于上游纯 JS 实现，此处忽略。
 - deadline：流式方法通过 `CallOptions.deadline`（或 `grpc.timeout_ms` / `grpc.deadline`），一元方法通过 `metadata.getOptions().deadline`；`waitForReady` 同理。
-- `close()`：可写/双向流等价 `end()`，只读流等价 `cancel()`。
 - 不包含服务端 API（`Server`、服务端凭据与拦截器）、channelz/admin，以及动态加载 `load` / `loadObject`（消息代码在构建期生成）。
 
 ## Protobuf 转换方案（turbo-trans-protobuf + gRPC 插件）

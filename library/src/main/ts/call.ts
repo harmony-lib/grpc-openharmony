@@ -56,11 +56,6 @@ export interface EventEmitterMethods {
 export type SurfaceCall = {
   call?: InterceptingCallInterface;
   cancel(): void;
-  /**
-   * 1.x compatibility: on writable/duplex streams close() is an alias of
-   * end() (half-close); on readable streams it is an alias of cancel().
-   */
-  close(): void;
   getPeer(): string;
   /**
    * Authentication context of the call (e.g. `transportSecurityType: 'ssl'`
@@ -125,11 +120,6 @@ export class ClientUnaryCallImpl
 
   cancel(): void {
     this.call?.cancelWithStatus(Status.CANCELLED, 'Cancelled on client');
-  }
-
-  /** 1.x compatibility: close() on a unary call is an alias of cancel(). */
-  close(): void {
-    this.cancel();
   }
 
   getPeer(): string {
@@ -263,14 +253,6 @@ export class ClientReadableStreamImpl<ResponseType>
 
   read(_size?: number): ResponseType | null {
     return this.readableState.read();
-  }
-
-  /**
-   * Legacy compatibility: 1.x exposed close() on readable streams to tear
-   * down the HTTP/2 stream. In 2.x it is an alias of cancel().
-   */
-  close(): void {
-    this.cancel();
   }
 
   destroy(_error?: Error): void {
@@ -465,14 +447,6 @@ export class ClientWritableStreamImpl<RequestType>
       // Node.js stream does.
       setTimeout(() => this.maybeFinish(), 0);
     }
-  }
-
-  /**
-   * Legacy compatibility: close() is an alias of end(). Both share the same
-   * ordered write queue, so write(); close() always sends in order.
-   */
-  close(): void {
-    this.end();
   }
 
   destroy(_error?: Error): void {
