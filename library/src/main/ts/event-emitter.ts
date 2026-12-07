@@ -13,6 +13,10 @@
  * limitations under the License.
  */
 
+import { LogVerbosity } from './constants';
+import { getErrorMessage } from './error';
+import { log } from './logging';
+
 /**
  * A minimal Node.js-compatible EventEmitter implementation for ArkTS.
  * Unlike the legacy ManagerMap-based single-callback maps, this supports
@@ -100,6 +104,12 @@ export class EventEmitter {
   emit(event: string | symbol, ...args: any[]): boolean {
     const entries = this.events.get(event);
     if (!entries || entries.length === 0) {
+      // Node.js throws an uncaught exception for an unhandled 'error' event.
+      // On OpenHarmony that would crash the application, so it is logged
+      // through the gRPC logger instead.
+      if (event === 'error' && args.length > 0) {
+        log(LogVerbosity.ERROR, 'Unhandled "error" event:', getErrorMessage(args[0]));
+      }
       return false;
     }
     // Copy so that listeners added/removed during emission don't affect this

@@ -58,16 +58,27 @@ struct Status {
 };
 
 // Outcome of one operation, delivered exactly once to its OpCallback.
+// Holds a reference to a received message slice when the message is a single
+// slice (the common case), so the bytes are copied once when handed to JS.
 struct OpResult {
   Status status;                  // transport-level result of the batch
   MetadataMap metadata;           // RecvHeaders: response headers; Finish: trailers
-  std::vector<uint8_t> message;   // Recv: message bytes
+  MetadataMap authContext;        // Finish: auth context properties of the call
+  std::vector<uint8_t> message;   // Recv: message bytes (multi-slice messages)
   bool eof = false;               // Recv: server half-closed (no more messages)
   int code = GRPC_STATUS_OK;      // Finish: final gRPC status code
   std::string details;            // Finish: final gRPC status details
+  grpc_slice messageSlice = grpc_empty_slice();  // Recv: single-slice message
+
+  OpResult() = default;
+  OpResult(const OpResult& other);
+  OpResult(OpResult&& other) noexcept;
+  OpResult& operator=(const OpResult& other);
+  OpResult& operator=(OpResult&& other) noexcept;
+  ~OpResult();
 };
 
-using OpCallback = std::function<void(const OpResult&)>;
+using OpCallback = std::function<void(OpResult)>;
 
 // A started batch that has not completed yet. Owned by the completion
 // service from StartBatch() until its event has been dispatched.
@@ -79,7 +90,6 @@ struct PendingOp {
   OpCallback callback;               // HEADERS may start without one
   grpc_byte_buffer* sendBuffer = nullptr;  // owned (SEND)
   grpc_byte_buffer* recvBuffer = nullptr;  // borrowed from core (RECV)
-  grpc_connectivity_state state = GRPC_CHANNEL_IDLE;  // WATCH: core-owned output
 };
 
 // One shared completion queue + one thread that dispatches completions.
@@ -103,23 +113,21 @@ class CompletionService {
   std::unordered_map<void*, PendingOp*> pending_;
 };
 
+// A channel argument typed by the caller (integer or string), passed to the
+// C core by name. The core itself validates known argument names.
+struct ChannelArg {
+  std::string key;
+  bool isString = false;
+  int intValue = 0;
+  std::string stringValue;
+};
+
 struct ChannelArgs {
   bool secure = false;
   std::string pemRootCerts;
   std::string pemPrivateKey;
   std::string pemCertChain;
-  int maxReceiveMessageSize = -1;
-  int maxSendMessageSize = -1;
-  std::string userAgent;
-  std::string defaultAuthority;
-  std::string sslTargetNameOverride;
-  int keepaliveTimeMs = 0;
-  int keepaliveTimeoutMs = 0;
-  int keepalivePermitWithoutCalls = 0;
-  int maxConcurrentStreams = 0;
-  int initialReconnectBackoffMs = 0;
-  int maxReconnectBackoffMs = 0;
-  int clientIdleTimeoutMs = 0;
+  std::vector<ChannelArg> args;
 };
 
 class Channel : public std::enable_shared_from_this<Channel> {
@@ -138,11 +146,17 @@ class Channel : public std::enable_shared_from_this<Channel> {
   // Destroys the native channel now; pending watches resolve with SHUTDOWN.
   void Close();
 
-  grpc_channel* raw() const { return channel_; }
+  grpc_channel* raw() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return channel_;
+  }
   const std::string& target() const { return target_; }
 
  private:
   Channel() = default;
+  // Guards channel_: Close() runs on the JS thread while the completion
+  // thread may read the state for a pending watch.
+  std::mutex mu_;
   grpc_channel* channel_ = nullptr;
   std::string target_;
 };
@@ -156,20 +170,26 @@ class Call : public std::enable_shared_from_this<Call> {
  public:
   // Factory: timeoutMs <= 0 means no deadline. Immediately starts the
   // SEND_INITIAL_METADATA + RECV_INITIAL_METADATA batch. Returns nullptr and
-  // fills *error on failure.
+  // fills *error on failure. `metadata` values are raw bytes (already
+  // base64-decoded for `-bin` keys).
   static std::shared_ptr<Call> Create(std::shared_ptr<Channel> channel,
                                       const std::string& method, int64_t timeoutMs,
-                                      const MetadataMap& initialMetadata,
+                                      const MetadataMap& metadata,
                                       bool waitForReady, const std::string& host,
                                       std::string* error);
   ~Call();
 
   bool StartRecvHeaders(OpCallback cb);                  // result.metadata
-  bool StartSend(const uint8_t* data, size_t len, OpCallback cb);
+  // `data` is copied before returning: it only needs to stay valid during
+  // the call. `closeAfter` sends SEND_CLOSE_FROM_CLIENT in the same batch.
+  bool StartSend(const uint8_t* data, size_t len, bool closeAfter, OpCallback cb);
   bool StartHalfClose(OpCallback cb);
   bool StartRecv(OpCallback cb);                         // result.message / eof
   bool StartFinish(OpCallback cb);                       // result.code/details/metadata
   void Cancel(int code, const std::string& details);
+  // Copies the auth context properties (name, value) into `out`. Returns
+  // false if the call is not bound to a transport yet. JS thread only.
+  bool GetAuthContext(MetadataMap* out);
 
  private:
   friend class CompletionService;
@@ -179,8 +199,6 @@ class Call : public std::enable_shared_from_this<Call> {
                  const MetadataMap& initialMetadata, bool waitForReady,
                  const std::string& host, std::string* error);
   bool valid() const { return call_ != nullptr; }
-  // Non-blocking. Starts WATCH on the shared completion queue.
-  bool StartWatch(PendingOp* op, int lastState, int64_t timeoutMs);
   bool StartBatch(grpc_op* ops, size_t n, PendingOp* op);
   bool FailInline(PendingOp* op, int code, const std::string& details);
   static void Complete(PendingOp* op, int success);  // completion thread
@@ -201,6 +219,7 @@ class Call : public std::enable_shared_from_this<Call> {
   bool finishStarted_ = false;
 
   std::atomic<bool> cancelled_{false};
+  std::atomic<bool> finished_{false};  // final status has been received
 };
 
 }  // namespace grpc_ohos

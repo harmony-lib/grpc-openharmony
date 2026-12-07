@@ -14,6 +14,7 @@
  */
 
 import { fileIo as fs } from '@kit.CoreFileKit';
+import buffer from '@ohos.buffer';
 import { CallCredentials } from './call-credentials';
 import { Buffer } from './wrapper/buffer';
 
@@ -95,19 +96,15 @@ function readPem(value: string | Buffer | null | undefined, friendlyName: string
   if (text.indexOf('-----BEGIN') >= 0) {
     return text;
   }
-  // Treat as a file path.
+  // Treat as a file path. PEM is ASCII, so decoding the bytes as UTF-8 text
+  // (in one go) preserves the content exactly.
   try {
     const file = fs.openSync(text, fs.OpenMode.READ_ONLY);
     try {
       const stat = fs.statSync(text);
       const buf = new ArrayBuffer(stat.size);
       fs.readSync(file.fd, buf);
-      const bytes = new Uint8Array(buf);
-      let result = '';
-      for (let i = 0; i < bytes.length; i++) {
-        result += String.fromCharCode(bytes[i]);
-      }
-      return result;
+      return buffer.from(buf).toString('utf8');
     } finally {
       fs.closeSync(file);
     }

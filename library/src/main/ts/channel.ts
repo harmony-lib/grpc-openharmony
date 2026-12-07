@@ -20,6 +20,7 @@ import {
   grpcChannelDestroy as channelDestroy,
   NativeChannelOptions,
 } from 'libgrpc_napi.so';
+import { CallCredentials } from './call-credentials';
 import { ChannelCredentials } from './channel-credentials';
 import { ChannelOptions } from './channel-options';
 import { ServerSurfaceCall } from './server-call';
@@ -93,6 +94,7 @@ export interface Channel {
 export class ChannelImplementation implements Channel {
   private readonly target: string;
   private readonly options: ChannelOptions;
+  private readonly credentials: ChannelCredentials;
   private handle: number | null = null;
   private closed = false;
 
@@ -121,6 +123,7 @@ export class ChannelImplementation implements Channel {
       }
     }
     this.target = target;
+    this.credentials = credentials;
 
     const credentialOptions = credentials._getNativeOptions();
     const nativeOptions: NativeChannelOptions = {
@@ -129,45 +132,25 @@ export class ChannelImplementation implements Channel {
       pemPrivateKey: credentialOptions.pemPrivateKey,
       pemCertChain: credentialOptions.pemCertChain,
     };
-    const opt = this.options;
-    if (typeof opt['grpc.max_receive_message_length'] === 'number') {
-      nativeOptions.maxReceiveMessageSize = opt['grpc.max_receive_message_length'];
+    // Channel options reach the C core by name: every `grpc.*` option with a
+    // string or integer value is forwarded and the core applies the ones it
+    // knows (unknown names are ignored there). `grpc-node.*` options only
+    // exist in the pure-JS implementation upstream and are skipped here.
+    const argKeys: string[] = [];
+    const argValues: Array<number | string> = [];
+    const keys = Object.keys(this.options);
+    for (const key of keys) {
+      const value = this.options[key];
+      if (key.indexOf('grpc.') !== 0) {
+        continue;
+      }
+      if (typeof value === 'string' || typeof value === 'number') {
+        argKeys.push(key);
+        argValues.push(value);
+      }
     }
-    if (typeof opt['grpc.max_send_message_length'] === 'number') {
-      nativeOptions.maxSendMessageSize = opt['grpc.max_send_message_length'];
-    }
-    if (typeof opt['grpc.primary_user_agent'] === 'string') {
-      nativeOptions.userAgent = opt['grpc.primary_user_agent'];
-    }
-    if (typeof opt['grpc.default_authority'] === 'string') {
-      nativeOptions.defaultAuthority = opt['grpc.default_authority'];
-    }
-    if (typeof opt['grpc.ssl_target_name_override'] === 'string') {
-      nativeOptions.sslTargetNameOverride = opt['grpc.ssl_target_name_override'];
-    }
-    if (typeof opt['grpc.keepalive_time_ms'] === 'number') {
-      nativeOptions.keepaliveTimeMs = opt['grpc.keepalive_time_ms'];
-    }
-    if (typeof opt['grpc.keepalive_timeout_ms'] === 'number') {
-      nativeOptions.keepaliveTimeoutMs = opt['grpc.keepalive_timeout_ms'];
-    }
-    if (typeof opt['grpc.keepalive_permit_without_calls'] === 'number') {
-      nativeOptions.keepalivePermitWithoutCalls =
-        opt['grpc.keepalive_permit_without_calls'] !== 0;
-    }
-    if (typeof opt['grpc.max_concurrent_streams'] === 'number') {
-      nativeOptions.maxConcurrentStreams = opt['grpc.max_concurrent_streams'];
-    }
-    if (typeof opt['grpc.initial_reconnect_backoff_ms'] === 'number') {
-      nativeOptions.initialReconnectBackoffMs =
-        opt['grpc.initial_reconnect_backoff_ms'];
-    }
-    if (typeof opt['grpc.max_reconnect_backoff_ms'] === 'number') {
-      nativeOptions.maxReconnectBackoffMs = opt['grpc.max_reconnect_backoff_ms'];
-    }
-    if (typeof opt['grpc.client_idle_timeout_ms'] === 'number') {
-      nativeOptions.clientIdleTimeoutMs = opt['grpc.client_idle_timeout_ms'];
-    }
+    nativeOptions.argKeys = argKeys;
+    nativeOptions.argValues = argValues;
     this.handle = channelCreate(target, nativeOptions);
   }
 
@@ -204,7 +187,26 @@ export class ChannelImplementation implements Channel {
     const deadlineMs =
       deadline instanceof Date ? deadline.getTime() : deadline;
     const timeoutMs = Math.max(deadlineMs - Date.now(), 0);
-    channelWatchState(this.handle, currentState, timeoutMs).then(
+    if (deadlineMs !== Infinity && timeoutMs === 0) {
+      // Nothing can change before a deadline that has already passed.
+      setTimeout(
+        () => callback(new Error('Deadline passed without connectivity state change')),
+        0
+      );
+      return;
+    }
+    let watch: Promise<number>;
+    try {
+      watch = channelWatchState(
+        this.handle,
+        currentState,
+        timeoutMs === Infinity ? 0 : timeoutMs
+      );
+    } catch (e) {
+      callback(e instanceof Error ? e : new Error(String(e)));
+      return;
+    }
+    watch.then(
       (state: number) => {
         if (this.closed) {
           callback(new Error('Channel has been closed'));
@@ -236,12 +238,20 @@ export class ChannelImplementation implements Channel {
         'Channel#createCall: deadline must be a number or Date'
       );
     }
+    if (
+      (parentCall !== null && parentCall !== undefined) !==
+      (propagateFlags !== null && propagateFlags !== undefined)
+    ) {
+      throw new TypeError(
+        'Channel#createCall: parentCall and propagateFlags must both be specified or both be null'
+      );
+    }
     if (this.handle === null) {
       throw new Error('Channel has been closed');
     }
     // parentCall / propagateFlags: server-side calls are not supported on
     // OpenHarmony, so there is nothing to propagate.
-    return new NativeCall(
+    const call = new NativeCall(
       this.handle,
       this.target,
       method,
@@ -249,6 +259,14 @@ export class ChannelImplementation implements Channel {
       host,
       waitForReady ?? false
     );
+    // Call credentials composed into the channel credentials apply to every
+    // call made on the channel (upstream applies them in the call stream
+    // constructor).
+    const channelCallCredentials = this.credentials._getCallCredentials();
+    if (!CallCredentials.createEmpty()._equals(channelCallCredentials)) {
+      call.setCredentials(channelCallCredentials);
+    }
+    return call;
   }
 
   getOptions(): ChannelOptions {

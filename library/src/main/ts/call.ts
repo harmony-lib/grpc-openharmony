@@ -15,16 +15,40 @@
 
 import { EventEmitter } from './event-emitter';
 import { StatusObject, MessageContext } from './call-interface';
+import { AuthContext } from './auth-context';
 import { Status } from './constants';
 import { EmitterAugmentation1 } from './events';
 import { Metadata } from './metadata';
 import { ObjectReadable, ObjectWritable, WriteCallback } from './object-stream';
 import { InterceptingCallInterface } from './client-interceptors';
+import { Buffer } from './wrapper/buffer';
 
 /**
  * A type extending the built-in Error object with additional fields.
  */
 export type ServiceError = StatusObject & Error;
+
+/**
+ * The EventEmitter methods every call object supports, with the usual
+ * string-event signatures (the typed 'metadata' / 'status' / 'error' /
+ * 'data' overloads are added by the stream types below).
+ */
+export interface EventEmitterMethods {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  on(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  addListener(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  once(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  removeListener(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  off(event: string | symbol, listener: (...args: any[]) => void): this;
+  removeAllListeners(event?: string | symbol): this;
+  listenerCount(event: string | symbol): number;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  emit(event: string | symbol, ...args: any[]): boolean;
+}
 
 /**
  * A base type for all user-facing values returned by client-side method calls.
@@ -38,7 +62,14 @@ export type SurfaceCall = {
    */
   close(): void;
   getPeer(): string;
-} & EmitterAugmentation1<'metadata', Metadata> &
+  /**
+   * Authentication context of the call (e.g. `transportSecurityType: 'ssl'`
+   * for TLS channels). Populated once the call is bound to a transport;
+   * always available after the final status was received.
+   */
+  getAuthContext(): AuthContext | null;
+} & EventEmitterMethods &
+  EmitterAugmentation1<'metadata', Metadata> &
   EmitterAugmentation1<'status', StatusObject> &
   EmitterAugmentation1<'error', ServiceError>;
 
@@ -81,6 +112,11 @@ export function callErrorFromStatus(
   return Object.assign(new Error(message), status, { stack });
 }
 
+/** Number of messages a stream buffers before it stops pulling from the wire. */
+const READABLE_HIGH_WATER_MARK = 16;
+/** Number of unacknowledged writes above which write() reports backpressure. */
+const WRITABLE_HIGH_WATER_MARK = 16;
+
 export class ClientUnaryCallImpl
   extends EventEmitter
   implements ClientUnaryCall
@@ -99,22 +135,31 @@ export class ClientUnaryCallImpl
   getPeer(): string {
     return this.call?.getPeer() ?? 'unknown';
   }
+
+  getAuthContext(): AuthContext | null {
+    return this.call?.getAuthContext() ?? null;
+  }
 }
 
 /**
- * Shared object-mode readable state: buffers messages until the user attaches
- * a 'data' listener (flowing mode) or calls read() (paused mode), then emits
- * 'end'/'close' once the stream is fully consumed.
+ * Shared object-mode readable state, following Node.js Readable semantics:
+ * messages are buffered up to a high water mark, then the stream stops
+ * pulling messages from the call until they are consumed. Attaching a
+ * 'data' listener switches to flowing mode, read() drains in paused mode;
+ * 'end' / 'close' are emitted once the stream is fully consumed.
  */
 class ReadableState<T> {
   private buffered: T[] = [];
+  private flowing = false;
+  private consumeRequested = false;  // a 'data' listener or read(): 'end' may be emitted
   private ended = false;
   private endEmitted = false;
   private closeEmitted = false;
   hadError = false;
 
-  constructor(private emitter: EventEmitter) {}
+  constructor(private owner: { call?: InterceptingCallInterface; emit(event: string, arg?: T): boolean }) {}
 
+  /** Delivers a response from the call (null = the server is done). */
   push(message: T | null): void {
     if (this.ended) {
       return;
@@ -124,36 +169,54 @@ class ReadableState<T> {
       this.maybeEmitEnd();
       return;
     }
-    if (this.emitter.listenerCount('data') > 0) {
-      this.emitter.emit('data', message);
+    if (this.flowing) {
+      this.owner.emit('data', message);
     } else {
       this.buffered.push(message);
+    }
+    // Keep pulling while the consumer keeps up; stop at the high water mark.
+    if (this.flowing || this.buffered.length < READABLE_HIGH_WATER_MARK) {
+      this.owner.call?.startRead();
     }
   }
 
   read(): T | null {
-    const message = this.buffered.shift();
+    const message = this.buffered.shift() ?? null;
+    this.consumeRequested = true;
+    if (this.buffered.length < READABLE_HIGH_WATER_MARK) {
+      this.owner.call?.startRead();
+    }
     this.maybeEmitEnd();
-    return message ?? null;
+    return message;
   }
 
   /** Called when a 'data' listener is attached: switch to flowing mode. */
   enterFlowingMode(): void {
+    this.consumeRequested = true;
+    if (this.flowing) {
+      return;
+    }
+    this.flowing = true;
     const buffered = this.buffered;
     this.buffered = [];
     for (const message of buffered) {
-      this.emitter.emit('data', message);
+      this.owner.emit('data', message);
+    }
+    if (!this.ended) {
+      this.owner.call?.startRead();
     }
     this.maybeEmitEnd();
   }
 
   private maybeEmitEnd(): void {
-    if (!this.ended || this.buffered.length > 0) {
+    // Like Node.js, 'end' is only emitted once the stream is being consumed
+    // (a 'data' listener was attached or read() was called).
+    if (!this.ended || this.buffered.length > 0 || !this.consumeRequested) {
       return;
     }
     if (!this.hadError && !this.endEmitted) {
       this.endEmitted = true;
-      this.emitter.emit('end');
+      this.owner.emit('end');
     }
     this.emitClose();
   }
@@ -161,7 +224,7 @@ class ReadableState<T> {
   emitClose(): void {
     if (!this.closeEmitted) {
       this.closeEmitted = true;
-      this.emitter.emit('close');
+      this.owner.emit('close');
     }
   }
 }
@@ -177,12 +240,20 @@ export class ClientReadableStreamImpl<ResponseType>
   private readableState = new ReadableState<ResponseType>(this);
   private destroyed = false;
 
+  constructor(readonly deserialize: (chunk: Buffer) => ResponseType) {
+    super();
+  }
+
   cancel(): void {
     this.call?.cancelWithStatus(Status.CANCELLED, 'Cancelled on client');
   }
 
   getPeer(): string {
     return this.call?.getPeer() ?? 'unknown';
+  }
+
+  getAuthContext(): AuthContext | null {
+    return this.call?.getAuthContext() ?? null;
   }
 
   /** @internal Used by Client to deliver responses. */
@@ -285,8 +356,16 @@ export class ClientWritableStreamImpl<RequestType>
   implements ClientWritableStream<RequestType>
 {
   public call?: InterceptingCallInterface;
+  private pendingWrites = 0;
+  private needDrain = false;
   private halfClosed = false;
+  private finishPending = false;
+  private finishEmitted = false;
   private destroyed = false;
+
+  constructor(readonly serialize: (value: RequestType) => Buffer) {
+    super();
+  }
 
   cancel(): void {
     this.call?.cancelWithStatus(Status.CANCELLED, 'Cancelled on client');
@@ -296,6 +375,15 @@ export class ClientWritableStreamImpl<RequestType>
     return this.call?.getPeer() ?? 'unknown';
   }
 
+  getAuthContext(): AuthContext | null {
+    return this.call?.getAuthContext() ?? null;
+  }
+
+  /**
+   * Writes a message. Returns false once WRITABLE_HIGH_WATER_MARK messages
+   * are waiting to be flushed; 'drain' is emitted when the queue empties
+   * (Node.js Writable semantics).
+   */
   write(
     chunk: RequestType,
     encodingOrCallback?: string | number | WriteCallback,
@@ -305,9 +393,44 @@ export class ClientWritableStreamImpl<RequestType>
       encodingOrCallback,
       callback
     );
-    const context: MessageContext = { callback: cb, flags };
-    this.call?.sendMessageWithContext(context, chunk);
+    if (!this.call) {
+      cb?.(new Error('Call is not initialized'));
+      return true;
+    }
+    const stream = this;
+    const context: MessageContext = {
+      callback: (error?: Error | null) => {
+        stream.onWriteComplete();
+        cb?.(error);
+      },
+      flags,
+    };
+    this.pendingWrites++;
+    this.call.sendMessageWithContext(context, chunk);
+    if (this.pendingWrites >= WRITABLE_HIGH_WATER_MARK) {
+      this.needDrain = true;
+      return false;
+    }
     return true;
+  }
+
+  private onWriteComplete(): void {
+    if (this.pendingWrites > 0) {
+      this.pendingWrites--;
+    }
+    if (this.pendingWrites === 0 && this.needDrain) {
+      this.needDrain = false;
+      this.emit('drain');
+    }
+    this.maybeFinish();
+  }
+
+  /** 'finish' once end() was called and every write has been flushed. */
+  private maybeFinish(): void {
+    if (this.finishPending && !this.finishEmitted && this.pendingWrites === 0) {
+      this.finishEmitted = true;
+      this.emit('finish');
+    }
   }
 
   end(
@@ -328,15 +451,20 @@ export class ClientWritableStreamImpl<RequestType>
       return;
     }
     this.halfClosed = true;
+    this.finishPending = true;
     if (chunk !== undefined && chunk !== null) {
       this.write(chunk, cb);
     } else {
       cb?.();
     }
     // The native send queue guarantees this half-close runs after all
-    // pending writes: no setTimeout(0) workaround is needed anymore.
+    // pending writes (it is merged into the last one).
     this.call?.halfClose();
-    this.emit('finish');
+    if (this.pendingWrites === 0) {
+      // Nothing to flush: 'finish' is still emitted asynchronously, as the
+      // Node.js stream does.
+      setTimeout(() => this.maybeFinish(), 0);
+    }
   }
 
   /**
@@ -364,6 +492,13 @@ export class ClientDuplexStreamImpl<RequestType, ResponseType>
 {
   private readableState = new ReadableState<ResponseType>(this);
   private readableDestroyed = false;
+
+  constructor(
+    readonly serialize: (value: RequestType) => Buffer,
+    readonly deserialize: (chunk: Buffer) => ResponseType
+  ) {
+    super(serialize);
+  }
 
   /** @internal Used by Client to deliver responses. */
   push(message: ResponseType | null): void {

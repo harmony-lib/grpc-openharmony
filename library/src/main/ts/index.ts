@@ -79,6 +79,11 @@ import {
   NextCall,
 } from './client-interceptors';
 import { Listener, InterceptingListener } from './call-interface';
+import { AuthContext } from './auth-context';
+import {
+  ServerMethodDefinition,
+} from './make-client';
+import { UntypedServiceImplementation } from './server-call';
 
 /**** Client Credentials ****/
 
@@ -192,6 +197,9 @@ export {
   ServerWritableStream,
   ServerDuplexStream,
   ServerErrorResponse,
+  ServerMethodDefinition,
+  UntypedServiceImplementation,
+  AuthContext,
   ServiceDefinition,
   VerifyOptions,
 };

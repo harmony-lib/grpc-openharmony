@@ -20,72 +20,99 @@ import {
   grpcCallHalfClose as callHalfClose,
   grpcCallRecv as callRecv,
   grpcCallFinish as callFinish,
+  grpcCallGetAuthContext as callGetAuthContext,
   grpcCallCancel as callCancel,
+  NativeAuthContext,
+  NativeStatus,
 } from 'libgrpc_napi.so';
-import buffer from '@ohos.buffer';
 import { Call, InterceptingListener, MessageContext, StatusObject } from './call-interface';
 import { CallCredentials } from './call-credentials';
+import { AuthContext } from './auth-context';
 import { Status } from './constants';
 import { Deadline, getRelativeTimeout } from './deadline';
 import { Metadata } from './metadata';
 import { getErrorMessage } from './error';
-import { Buffer } from './wrapper/buffer';
+import { restrictControlPlaneStatusCode } from './control-plane-status';
+import { computeServiceUrl } from './uri-parser';
+import { Buffer, bufferToUint8Array, uint8ArrayToArrayBuffer } from './wrapper/buffer';
 
 /**
- * Serialize helper output → JS Uint8Array accepted by grpcCallSend.
- *
- * An @ohos.buffer.Buffer is not a JS typed array, so it cannot be passed to
- * the native bridge and its indexed access is not reliable either. When the
- * Buffer is a view of a whole ArrayBuffer (what `buffer.from(arrayBuffer)`
- * produces, as the turbo-trans-protobuf clients do), the bytes are taken
- * from that ArrayBuffer; otherwise they are read through readUInt8().
+ * Maps the C-core auth context properties to the upstream AuthContext shape.
+ * The C core records the transport security as `transport_security_type`
+ * (e.g. "ssl"); the peer certificate itself is not exposed on OpenHarmony.
  */
-function toUint8Array(message: Buffer): Uint8Array {
-  if (message instanceof Uint8Array) {
-    return message;
+function toAuthContext(native: NativeAuthContext | null): AuthContext | null {
+  if (native === null) {
+    return null;
   }
-  const length = message.length;
-  const backing: ArrayBuffer | undefined = message.buffer;
-  if (backing instanceof ArrayBuffer && backing.byteLength === length) {
-    // slice() copies so a caller reusing the buffer cannot race the send
-    return new Uint8Array(backing.slice(0));
+  const result: AuthContext = {};
+  for (let i = 0; i < native.keys.length; i++) {
+    if (native.keys[i] === 'transport_security_type') {
+      result.transportSecurityType = native.values[i];
+    }
   }
-  const copy = new Uint8Array(length);
-  for (let i = 0; i < length; i++) {
-    copy[i] = message.readUInt8(i);
-  }
-  return copy;
+  return result;
+}
+
+function toStatusObject(status: NativeStatus): StatusObject {
+  return {
+    code: status.code as Status,
+    details: status.details,
+    metadata: Metadata.fromNativeEntries(status.metadata),
+  };
 }
 
 /**
  * Call implementation backed by the gRPC C core through the NAPI bridge.
  *
- * Ordering guarantees:
- *  - All sends and the half-close run through a single promise queue, so
- *    write() followed by end() always keeps its order.
- *  - The response pipeline (headers → messages → status) runs independently
- *    of the send queue, as required for bidirectional streaming.
- *  - No native operation blocks a thread of the JS runtime: batches are
- *    started on the JS thread and their completions are delivered by the
- *    gRPC completion thread through a thread-safe function (see grpc_core.cpp).
+ * Mapping of the upstream (grpc-js) receive semantics onto the C core:
+ *  - The final status (RECV_STATUS_ON_CLIENT) is requested as soon as the
+ *    native call exists, independently of message reads. Deadlines, server
+ *    cancellations and transport failures are therefore always observed,
+ *    even when the application is not reading.
+ *  - A non-OK status is delivered as soon as it arrives. An OK status is
+ *    delivered only after the read side reached its end (a read returned
+ *    no message), as upstream does.
+ *  - Messages are pulled one at a time (RECV_MESSAGE). One message may be
+ *    received ahead and held until the stream asks for it (startRead()), so
+ *    a slow consumer applies backpressure to the wire after at most one
+ *    buffered message.
+ *
+ * Send ordering: all sends and the half-close run through a single promise
+ * queue, so write() followed by end() always keeps its order, and a
+ * half-close requested while messages are still queued is merged into the
+ * last message's batch.
  */
 export class NativeCall implements Call {
   private handle: number | null = null;
   private listener: InterceptingListener | null = null;
   private credentials: CallCredentials | null = null;
   private readonly method: string;
-  private readonly timeoutMs: number;
-  private readonly deadlineExpired: boolean;
+  private readonly deadline: Deadline;
   private readonly host: string | null;
   private readonly waitForReady: boolean;
-  private sendQueue: Promise<void> = Promise.resolve();
+  private authContext: AuthContext | null = null;
+
+  // Lifecycle
   private ready: Promise<void> = Promise.resolve();
-  private initPending = true;
-  private failed = false;
-  private finished = false;
+  private initPending = false;      // start() was called, no native call yet
   private cancelled = false;
-  private statusDelivered = false;
   private cancelStatus: StatusObject | null = null;
+  private finished = false;         // a status has been delivered to the listener
+  private finalStatus: StatusObject | null = null;  // received, maybe held
+
+  // Send side
+  private sendQueue: Promise<void> = Promise.resolve();
+  private pendingSends = 0;         // queued or in-flight messages
+  private closeRequested = false;   // half-close waiting for the last queued message
+  private halfClosed = false;       // the half-close batch was started
+
+  // Receive side
+  private headersDelivered = false;
+  private readPending = false;      // a RECV_MESSAGE batch is in flight
+  private readRequested = false;    // the stream asked for the next message
+  private heldMessage: ArrayBuffer | null = null;  // received ahead of the request
+  private eof = false;              // the server closed its side (seen by a read)
 
   constructor(
     private channelHandle: number,
@@ -96,11 +123,9 @@ export class NativeCall implements Call {
     waitForReady: boolean
   ) {
     this.method = method;
+    this.deadline = deadline;
     this.host = host ?? null;
     this.waitForReady = waitForReady;
-    const relative = getRelativeTimeout(deadline);
-    this.deadlineExpired = relative === 0;
-    this.timeoutMs = relative === Infinity ? 0 : relative;
   }
 
   setCredentials(credentials: CallCredentials): void {
@@ -111,222 +136,347 @@ export class NativeCall implements Call {
     return this.peer;
   }
 
+  getAuthContext(): AuthContext | null {
+    // While the call is in flight the properties are read through the native
+    // handle; after the final status arrived the copy shipped with it is used.
+    if (this.handle !== null) {
+      this.authContext = toAuthContext(callGetAuthContext(this.handle));
+    }
+    return this.authContext;
+  }
+
   start(metadata: Metadata, listener: InterceptingListener): void {
     this.listener = listener;
-    if (this.deadlineExpired) {
-      this.initPending = false;
-      this.failed = true;
-      this.deliverStatus({
-        code: Status.DEADLINE_EXCEEDED,
-        details: 'Deadline exceeded',
+    if (this.initPending) {
+      return;
+    }
+    if (this.finished) {
+      // Cancelled before start(): report how the call ended to the listener
+      // that is only being attached now.
+      listener.onReceiveStatus(this.cancelStatus ?? this.finalStatus ?? {
+        code: Status.CANCELLED,
+        details: 'Cancelled on client',
         metadata: new Metadata(),
       });
       return;
     }
-    this.ready = this.init(metadata);
-    this.runResponsePipeline();
+    this.initPending = true;
+    // Deferred by a microtask so that a failure reported before the native
+    // call exists never reaches the caller synchronously inside start().
+    this.ready = Promise.resolve().then(() => this.init(metadata));
   }
 
-  /** Creates the native call (after resolving call credentials). */
+  /** Resolves call credentials, then creates the native call. */
   private async init(metadata: Metadata): Promise<void> {
     let finalMetadata = metadata;
     if (this.credentials) {
       try {
         const generated = await this.credentials.generateMetadata({
           method_name: this.method,
-          service_url: this.peer,
+          service_url: computeServiceUrl(this.host ?? this.peer, this.method),
         });
         finalMetadata = metadata.clone();
         finalMetadata.merge(generated);
       } catch (e) {
-        this.initPending = false;
-        this.failed = true;
-        this.deliverStatus({
-          code: Status.UNAUTHENTICATED,
-          details: `Getting metadata from plugin failed with error: ${getErrorMessage(e)}`,
-          metadata: new Metadata(),
-        });
+        // The error of a metadata plugin is a control-plane status: only
+        // codes appropriate for the control plane are passed through.
+        const error = e as Error & { code?: number };
+        const { code, details } = restrictControlPlaneStatusCode(
+          typeof error.code === 'number' ? error.code : Status.UNKNOWN,
+          `Getting metadata from plugin failed with error: ${getErrorMessage(e)}`
+        );
+        this.failBeforeStart(code, details);
         return;
       }
     }
     if (this.cancelled) {
-      this.initPending = false;
-      this.failed = true;
-      this.deliverStatus(this.cancelStatus!);
+      this.failBeforeStart(this.cancelStatus!.code, this.cancelStatus!.details);
       return;
     }
+    // The deadline is measured from now, as in upstream where the call's
+    // timer starts when the call stream is created.
+    const relative = getRelativeTimeout(this.deadline);
+    if (relative === 0) {
+      this.failBeforeStart(Status.DEADLINE_EXCEEDED, 'Deadline exceeded');
+      return;
+    }
+    const entries = finalMetadata.toNativeEntries();
+    let handle: number;
     try {
-      this.handle = callCreate(
+      handle = callCreate(
         this.channelHandle,
         this.method,
-        this.timeoutMs,
-        finalMetadata.toHttp2Headers() as Record<string, string | string[]>,
+        relative === Infinity ? 0 : relative,
+        entries.keys,
+        entries.values,
         this.waitForReady,
         this.host ?? undefined
       );
     } catch (e) {
-      this.failed = true;
-      this.deliverStatus({
-        code: Status.UNAVAILABLE,
-        details: `Failed to create call: ${getErrorMessage(e)}`,
-        metadata: new Metadata(),
-      });
-    }
-    this.initPending = false;
-  }
-
-  /** headers → message loop → final status. */
-  private async runResponsePipeline(): Promise<void> {
-    await this.ready;
-    if (this.handle === null || this.statusDelivered) {
-      return;
-    }
-    const handle = this.handle;
-    try {
-      const headers = await callRecvHeaders(handle);
-      this.listener?.onReceiveMetadata(Metadata.fromHttp2Headers(headers));
-    } catch (e) {
-      // Headers failed (deadline / cancel / connection error). The final
-      // status below reports the real reason.
-    }
-    // Message loop. Reads flow continuously; the surface streams buffer or
-    // emit 'data' as appropriate.
-    while (!this.finished && this.handle !== null) {
-      let message: ArrayBuffer | null;
-      try {
-        message = await callRecv(this.handle);
-      } catch (e) {
-        break;
-      }
-      if (message === null) {
-        break;
-      }
-      this.listener?.onReceiveMessage(buffer.from(message));
-    }
-    // Let pending writes / half-close settle so the native call is not
-    // released while a send batch is still in flight.
-    try {
-      await this.sendQueue;
-    } catch (e) {
-      /* already reported through write callbacks */
-    }
-    await this.finish();
-  }
-
-  private async finish(): Promise<void> {
-    if (this.finished || this.statusDelivered) {
-      return;
-    }
-    this.finished = true;
-    if (this.handle === null) {
-      this.deliverStatus(
-        this.cancelStatus ?? {
-          code: Status.UNAVAILABLE,
-          details: 'Call failed before it was started',
-          metadata: new Metadata(),
-        }
+      this.failBeforeStart(
+        Status.UNAVAILABLE,
+        `Failed to create call: ${getErrorMessage(e)}`
       );
       return;
     }
-    const handle = this.handle;
-    this.handle = null;
-    try {
-      const status = await callFinish(handle);
-      this.deliverStatus({
-        code: status.code as Status,
-        details: status.details,
-        metadata: Metadata.fromHttp2Headers(status.metadata),
-      });
-    } catch (e) {
-      this.deliverStatus({
-        code: Status.INTERNAL,
-        details: `Failed to receive call status: ${getErrorMessage(e)}`,
-        metadata: new Metadata(),
-      });
+    this.handle = handle;
+    this.initPending = false;
+    this.receiveHeaders(handle);
+    this.issueRead();
+    this.receiveStatus(handle);
+  }
+
+  /** Ends a call that failed before a native call exists. */
+  private failBeforeStart(code: Status, details: string): void {
+    this.initPending = false;
+    this.deliverStatus({ code, details, metadata: new Metadata() });
+  }
+
+  // ── Receive side ──────────────────────────────────────────────────────────
+
+  private receiveHeaders(handle: number): void {
+    callRecvHeaders(handle).then(
+      headers => {
+        if (this.handle !== handle) {
+          return;
+        }
+        this.headersDelivered = true;
+        this.listener?.onReceiveMetadata(Metadata.fromNativeEntries(headers));
+        this.flushHeldMessage();
+      },
+      () => {
+        // Headers did not arrive (cancelled / deadline / connection error):
+        // the final status reports the reason.
+        this.headersDelivered = true;
+        this.flushHeldMessage();
+      }
+    );
+  }
+
+  private receiveStatus(handle: number): void {
+    callFinish(handle).then(
+      status => {
+        if (this.handle !== handle) {
+          return;
+        }
+        this.finalStatus = toStatusObject(status);
+        this.authContext = toAuthContext(status.authContext);
+        this.maybeDeliverFinalStatus();
+      },
+      e => {
+        if (this.handle !== handle) {
+          return;
+        }
+        this.finalStatus = {
+          code: Status.INTERNAL,
+          details: `Failed to receive call status: ${getErrorMessage(e)}`,
+          metadata: new Metadata(),
+        };
+        this.maybeDeliverFinalStatus();
+      }
+    );
+  }
+
+  private maybeDeliverFinalStatus(): void {
+    const status = this.finalStatus;
+    if (status === null || this.finished) {
+      return;
     }
+    // An OK status is only delivered once every message has been pulled
+    // from the wire, mirroring upstream (the 'end' of the read side).
+    if (status.code === Status.OK && !this.eof) {
+      return;
+    }
+    this.deliverStatus(status);
+  }
+
+  private onEof(): void {
+    this.eof = true;
+    this.maybeDeliverFinalStatus();
   }
 
   private deliverStatus(status: StatusObject): void {
-    if (this.statusDelivered) {
+    if (this.finished) {
       return;
     }
-    this.statusDelivered = true;
+    this.finished = true;
+    this.handle = null;
     this.listener?.onReceiveStatus(status);
   }
 
+  /**
+   * Asks for the next message. Each call releases one message to the
+   * listener; it is the read-side backpressure valve of the stream.
+   */
+  startRead(): void {
+    if (this.finished || this.cancelled || this.eof) {
+      return;
+    }
+    const held = this.heldMessage;
+    if (held !== null) {
+      this.heldMessage = null;
+      this.deliverMessage(held);
+      this.issueRead();
+      return;
+    }
+    this.readRequested = true;
+    this.issueRead();
+  }
+
+  /** Keeps one RECV_MESSAGE batch in flight while nothing is held back. */
+  private issueRead(): void {
+    const handle = this.handle;
+    if (handle === null || this.readPending || this.eof || this.finished) {
+      return;
+    }
+    this.readPending = true;
+    callRecv(handle).then(
+      message => {
+        if (this.handle !== handle) {
+          return;  // the call is over; the result is dropped
+        }
+        this.readPending = false;
+        if (message === null) {
+          this.onEof();
+          return;
+        }
+        const data = uint8ArrayToArrayBuffer(message);
+        if (this.readRequested && this.headersDelivered) {
+          this.readRequested = false;
+          this.deliverMessage(data);
+          this.issueRead();
+        } else {
+          this.heldMessage = data;
+        }
+      },
+      () => {
+        if (this.handle !== handle) {
+          return;
+        }
+        // The read batch failed (cancelled / deadline): the final status,
+        // which arrives separately, reports the reason.
+        this.readPending = false;
+        this.onEof();
+      }
+    );
+  }
+
+  private flushHeldMessage(): void {
+    const held = this.heldMessage;
+    if (held !== null && this.readRequested && !this.finished) {
+      this.heldMessage = null;
+      this.readRequested = false;
+      this.deliverMessage(held);
+      this.issueRead();
+    }
+  }
+
+  private deliverMessage(data: ArrayBuffer): void {
+    this.listener?.onReceiveMessage(data);
+  }
+
+  // ── Send side ─────────────────────────────────────────────────────────────
+
   sendMessageWithContext(context: MessageContext, message: Buffer): void {
-    if (this.finished || this.cancelled || this.failed) {
+    if (this.finished || this.cancelled) {
       context.callback?.(new Error('Call is already finished'));
       return;
     }
-    // Copy the bytes into a JS Uint8Array: the native bridge only accepts
-    // typed arrays (an @ohos.buffer.Buffer is a native object, not one), and
-    // the caller may reuse the original buffer right after write() returns.
-    const bytes = toUint8Array(message);
+    // A view over the serialized message; the native bridge copies the bytes
+    // into the gRPC core when the batch starts.
+    const bytes = bufferToUint8Array(message);
+    this.pendingSends++;
     this.sendQueue = this.sendQueue
       .then(() => this.ready)
       .then(async () => {
         if (this.handle === null || this.finished || this.cancelled) {
           throw new Error('Call is already finished');
         }
-        await callSend(this.handle, bytes);
+        // A half-close requested while this was the last queued message
+        // travels in the same batch (one batch instead of two).
+        const closeAfter = this.closeRequested && this.pendingSends === 1;
+        if (closeAfter) {
+          this.closeRequested = false;
+          this.halfClosed = true;
+        }
+        await callSend(this.handle, bytes, closeAfter);
       })
       .then(
         () => {
-          context.callback?.(null);
+          this.onSendSettled(context, null);
         },
         (e: Error) => {
-          const error = new Error(`Message send failed: ${getErrorMessage(e)}`);
-          context.callback?.(error);
-          if (!this.finished && !this.cancelled) {
-            this.cancelWithStatus(Status.INTERNAL, error.message);
-          }
+          // The send failure reaches the write callback only. The call is
+          // not cancelled here: its final status reports the real reason.
+          this.onSendSettled(
+            context,
+            new Error(`Message send failed: ${getErrorMessage(e)}`)
+          );
         }
       );
   }
 
+  private onSendSettled(context: MessageContext, error: Error | null): void {
+    if (this.pendingSends > 0) {
+      this.pendingSends--;
+    }
+    // A half-close that arrived while the last send was already in flight
+    // (so it could not be merged) is issued once the queue is empty.
+    if (this.closeRequested && this.pendingSends === 0) {
+      this.startHalfClose();
+    }
+    context.callback?.(error);
+  }
+
   halfClose(): void {
-    if (this.finished || this.cancelled || this.failed) {
+    if (this.finished || this.cancelled || this.halfClosed || this.closeRequested) {
       return;
     }
+    if (this.pendingSends > 0) {
+      // Merged into the last queued message once it starts, or issued right
+      // after it if it already started.
+      this.closeRequested = true;
+      return;
+    }
+    this.startHalfClose();
+  }
+
+  private startHalfClose(): void {
+    this.closeRequested = false;
+    this.halfClosed = true;
     this.sendQueue = this.sendQueue
       .then(() => this.ready)
       .then(async () => {
-        if (this.handle === null || this.finished || this.cancelled) {
+        const handle = this.handle;
+        if (handle === null || this.finished || this.cancelled) {
           return;
         }
-        await callHalfClose(this.handle);
+        await callHalfClose(handle);
       })
-      .catch((e: Error) => {
-        if (!this.finished && !this.cancelled) {
-          this.cancelWithStatus(
-            Status.INTERNAL,
-            `Half-close failed: ${getErrorMessage(e)}`
-          );
-        }
+      .catch(() => {
+        // Reported through the final status.
       });
   }
 
-  startRead(): void {
-    // Reads are driven continuously by runResponsePipeline(); surface
-    // streams buffer messages until the user attaches 'data' listeners or
-    // calls read(). Nothing to do here.
-  }
-
   cancelWithStatus(status: Status, details: string): void {
-    if (this.finished || this.cancelled) {
+    if (this.cancelled || this.finished) {
       return;
     }
     this.cancelled = true;
-    this.cancelStatus = { code: status, details, metadata: new Metadata() };
+    const cancelStatus: StatusObject = {
+      code: status,
+      details,
+      metadata: new Metadata(),
+    };
+    this.cancelStatus = cancelStatus;
     if (this.handle !== null) {
-      // Real cancellation: propagates RST_STREAM to the server and fails
-      // all pending native operations.
+      // Cancels the native call (RST_STREAM to the server); the pending
+      // batches complete with failures that are all ignored from here on.
       callCancel(this.handle, status, details);
+      this.deliverStatus(cancelStatus);
     } else if (!this.initPending) {
-      this.deliverStatus(this.cancelStatus);
+      this.deliverStatus(cancelStatus);
     }
-    // If init is still pending it will observe this.cancelled and deliver
-    // the status itself.
+    // While init is pending, init() observes `cancelled` and delivers it.
   }
 }

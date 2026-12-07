@@ -18,14 +18,16 @@
 #include <grpc/byte_buffer.h>
 #include <grpc/byte_buffer_reader.h>
 #include <grpc/credentials.h>
+#include <grpc/grpc_security.h>
 #include <grpc/slice.h>
 #include <grpc/support/alloc.h>
 #include <grpc/support/log.h>
 
-#include <deque>
 #include <cstring>
+#include <deque>
 #include <new>
 #include <thread>
+#include <utility>
 
 namespace grpc_ohos {
 namespace {
@@ -71,7 +73,63 @@ void DestroyBuffer(grpc_byte_buffer* buffer) {
   }
 }
 
+// GPR_ERROR expands to (file, line, severity).
+void LogError(const char* message) { grpc_absl_log(GPR_ERROR, message); }
+
 }  // namespace
+
+// ── OpResult ───────────────────────────────────────────────────────────────
+// The message slice is reference counted: copies take a reference so every
+// OpResult owns exactly one, moves hand it over, and the destructor releases
+// it. An empty slice is static and ref/unref are no-ops on it.
+
+OpResult::OpResult(const OpResult& other)
+    : status(other.status),
+      metadata(other.metadata),
+      authContext(other.authContext),
+      message(other.message),
+      eof(other.eof),
+      code(other.code),
+      details(other.details),
+      messageSlice(grpc_slice_ref(other.messageSlice)) {}
+
+OpResult::OpResult(OpResult&& other) noexcept
+    : status(std::move(other.status)),
+      metadata(std::move(other.metadata)),
+      authContext(std::move(other.authContext)),
+      message(std::move(other.message)),
+      eof(other.eof),
+      code(other.code),
+      details(std::move(other.details)),
+      messageSlice(other.messageSlice) {
+  other.messageSlice = grpc_empty_slice();
+}
+
+OpResult& OpResult::operator=(const OpResult& other) {
+  if (this != &other) {
+    OpResult copy(other);
+    *this = std::move(copy);
+  }
+  return *this;
+}
+
+OpResult& OpResult::operator=(OpResult&& other) noexcept {
+  if (this != &other) {
+    grpc_slice_unref(messageSlice);
+    status = std::move(other.status);
+    metadata = std::move(other.metadata);
+    authContext = std::move(other.authContext);
+    message = std::move(other.message);
+    eof = other.eof;
+    code = other.code;
+    details = std::move(other.details);
+    messageSlice = other.messageSlice;
+    other.messageSlice = grpc_empty_slice();
+  }
+  return *this;
+}
+
+OpResult::~OpResult() { grpc_slice_unref(messageSlice); }
 
 // ── CompletionService ─────────────────────────────────────────────────────
 
@@ -116,16 +174,17 @@ void CompletionService::Run() {
     }
     if (op->type == PendingOp::WATCH) {
       // Connectivity watch: the new (or unchanged, on deadline) state is the
-      // result. A failure here can only mean the queue/channel is shutting
-      // down, which is reported as SHUTDOWN as well.
+      // result. The C core has no output parameter for the new state, so it
+      // is read back here; grpc_channel_check_connectivity_state is
+      // thread-safe and try_to_connect = 0 never starts connecting.
       OpResult r;
-      r.code = ev.success ? op->state : GRPC_CHANNEL_SHUTDOWN;
+      r.code = ev.success ? op->channel->GetState(false) : GRPC_CHANNEL_SHUTDOWN;
       try {
         if (op->callback) {
-          op->callback(r);
+          op->callback(std::move(r));
         }
       } catch (...) {
-        grpc_absl_log_int(GPR_ERROR, "grpc_ohos: watch dispatch failed", 0);
+        LogError("grpc_ohos: watch dispatch failed");
       }
       delete op;
       continue;
@@ -135,7 +194,7 @@ void CompletionService::Run() {
     try {
       Call::Complete(op, ev.success ? 1 : 0);
     } catch (...) {
-      grpc_absl_log_int(GPR_ERROR, "grpc_ohos: completion dispatch failed", 0);
+      LogError("grpc_ohos: completion dispatch failed");
     }
     delete op;
   }
@@ -144,8 +203,8 @@ void CompletionService::Run() {
 // ── Channel ────────────────────────────────────────────────────────────────
 
 std::shared_ptr<Channel> Channel::Create(const std::string& target,
-                                         const ChannelArgs& opts,
-                                         std::string* error) {
+                                          const ChannelArgs& opts,
+                                          std::string* error) {
   if (target.empty()) {
     if (error) *error = "gRPC target must not be empty";
     return nullptr;
@@ -156,58 +215,34 @@ std::shared_ptr<Channel> Channel::Create(const std::string& target,
   // grpc_channel_create has copied the args.
   std::deque<std::string> strStorage;
 
-  auto addInt = [&args](const char* key, int value) {
+  auto addInt = [&args](const std::string& key, int value) {
     grpc_arg a;
     a.type = GRPC_ARG_INTEGER;
-    a.key = const_cast<char*>(key);
+    a.key = const_cast<char*>(key.c_str());
     a.value.integer = value;
     args.push_back(a);
   };
-  auto addStr = [&args, &strStorage](const char* key, const std::string& value) {
+  auto addStr = [&args, &strStorage](const std::string& key,
+                                     const std::string& value) {
     strStorage.push_back(value);
     grpc_arg a;
     a.type = GRPC_ARG_STRING;
-    a.key = const_cast<char*>(key);
+    a.key = const_cast<char*>(key.c_str());
     a.value.string = const_cast<char*>(strStorage.back().c_str());
     args.push_back(a);
   };
 
-  if (opts.maxReceiveMessageSize != 0) {
-    addInt(GRPC_ARG_MAX_RECEIVE_MESSAGE_LENGTH, opts.maxReceiveMessageSize);
-  }
-  if (opts.maxSendMessageSize != 0) {
-    addInt(GRPC_ARG_MAX_SEND_MESSAGE_LENGTH, opts.maxSendMessageSize);
-  }
-  if (!opts.userAgent.empty()) {
-    addStr(GRPC_ARG_PRIMARY_USER_AGENT_STRING, opts.userAgent);
-  }
-  if (!opts.defaultAuthority.empty()) {
-    addStr(GRPC_ARG_DEFAULT_AUTHORITY, opts.defaultAuthority);
-  }
-  if (!opts.sslTargetNameOverride.empty()) {
-    addStr(GRPC_SSL_TARGET_NAME_OVERRIDE_ARG, opts.sslTargetNameOverride);
-  }
-  if (opts.keepaliveTimeMs > 0) {
-    addInt(GRPC_ARG_KEEPALIVE_TIME_MS, opts.keepaliveTimeMs);
-    // Allow keepalive pings even without active calls and without data.
-    addInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS,
-           opts.keepalivePermitWithoutCalls ? 1 : 0);
-    addInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
-  }
-  if (opts.keepaliveTimeoutMs > 0) {
-    addInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, opts.keepaliveTimeoutMs);
-  }
-  if (opts.maxConcurrentStreams > 0) {
-    addInt(GRPC_ARG_MAX_CONCURRENT_STREAMS, opts.maxConcurrentStreams);
-  }
-  if (opts.initialReconnectBackoffMs > 0) {
-    addInt(GRPC_ARG_INITIAL_RECONNECT_BACKOFF_MS, opts.initialReconnectBackoffMs);
-  }
-  if (opts.maxReconnectBackoffMs > 0) {
-    addInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, opts.maxReconnectBackoffMs);
-  }
-  if (opts.clientIdleTimeoutMs > 0) {
-    addInt(GRPC_ARG_CLIENT_IDLE_TIMEOUT_MS, opts.clientIdleTimeoutMs);
+  // Channel options are passed through by name; the C core validates the
+  // known argument names and ignores the ones it does not know.
+  for (const ChannelArg& arg : opts.args) {
+    if (arg.key.empty()) {
+      continue;
+    }
+    if (arg.isString) {
+      addStr(arg.key, arg.stringValue);
+    } else {
+      addInt(arg.key, arg.intValue);
+    }
   }
 
   grpc_channel_args channelArgs;
@@ -252,19 +287,25 @@ Channel::~Channel() {
 }
 
 void Channel::Close() {
-  if (channel_ != nullptr) {
+  grpc_channel* channel = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    channel = channel_;
+    channel_ = nullptr;
+  }
+  if (channel != nullptr) {
     // In-flight calls hold their own references to the channel stack, and
     // pending watches complete with GRPC_CHANNEL_SHUTDOWN.
-    grpc_channel_destroy(channel_);
-    channel_ = nullptr;
+    grpc_channel_destroy(channel);
   }
 }
 
 int Channel::GetState(bool tryToConnect) {
-  if (channel_ == nullptr) {
+  grpc_channel* channel = raw();
+  if (channel == nullptr) {
     return GRPC_CHANNEL_SHUTDOWN;
   }
-  return grpc_channel_check_connectivity_state(channel_, tryToConnect ? 1 : 0);
+  return grpc_channel_check_connectivity_state(channel, tryToConnect ? 1 : 0);
 }
 
 bool Channel::WatchState(int lastState, int64_t timeoutMs, OpCallback cb) {
@@ -272,11 +313,12 @@ bool Channel::WatchState(int lastState, int64_t timeoutMs, OpCallback cb) {
   op->type = PendingOp::WATCH;
   op->channel = shared_from_this();
   op->callback = std::move(cb);
-  if (channel_ == nullptr) {
+  grpc_channel* channel = raw();
+  if (channel == nullptr) {
     OpResult r;
-    r.status = Status{GRPC_STATUS_INTERNAL, "Channel has been closed"};
+    r.status = Status{GRPC_STATUS_INTERNAL, "Channel has been shut down"};
     if (op->callback) {
-      op->callback(r);
+      op->callback(std::move(r));
     }
     delete op;
     return true;
@@ -288,10 +330,8 @@ bool Channel::WatchState(int lastState, int64_t timeoutMs, OpCallback cb) {
           : gpr_inf_future(GPR_CLOCK_REALTIME);
   void* tag = static_cast<void*>(op);
   CompletionService::Instance().Register(tag, op);
-  // The completion thread reads op->state only after the event is published;
-  // core writes it before publishing.
   grpc_channel_watch_connectivity_state(
-      channel_, static_cast<grpc_connectivity_state>(lastState), deadline,
+      channel, static_cast<grpc_connectivity_state>(lastState), deadline,
       CompletionService::Instance().cq(), tag);
   return false;
 }
@@ -299,12 +339,12 @@ bool Channel::WatchState(int lastState, int64_t timeoutMs, OpCallback cb) {
 // ── Call ───────────────────────────────────────────────────────────────────
 
 std::shared_ptr<Call> Call::Create(std::shared_ptr<Channel> channel,
-                                   const std::string& method, int64_t timeoutMs,
-                                   const MetadataMap& initialMetadata,
-                                   bool waitForReady, const std::string& host,
-                                   std::string* error) {
+                                    const std::string& method, int64_t timeoutMs,
+                                    const MetadataMap& initialMetadata,
+                                    bool waitForReady, const std::string& host,
+                                    std::string* error) {
   if (!channel || channel->raw() == nullptr) {
-    if (error) *error = "Channel has been closed";
+    if (error) *error = "Channel has been shut down";
     return nullptr;
   }
   if (method.empty() || method[0] != '/') {
@@ -349,9 +389,9 @@ void Call::Construct(const std::string& method, int64_t timeoutMs,
   }
 
   call_ = grpc_channel_create_call(channel_->raw(), nullptr,
-                                   GRPC_PROPAGATE_DEFAULTS,
-                                   CompletionService::Instance().cq(),
-                                   methodSlice, hostPtr, deadline, nullptr);
+                                    GRPC_PROPAGATE_DEFAULTS,
+                                    CompletionService::Instance().cq(),
+                                    methodSlice, hostPtr, deadline, nullptr);
   grpc_slice_unref(methodSlice);
   if (hostPtr != nullptr) {
     grpc_slice_unref(hostSlice);
@@ -377,7 +417,7 @@ void Call::Construct(const std::string& method, int64_t timeoutMs,
   ops[1].op = GRPC_OP_RECV_INITIAL_METADATA;
   ops[1].data.recv_initial_metadata.recv_initial_metadata = &recvInitialMd_;
   if (!StartBatch(ops, 2, op)) {
-    grpc_absl_log_int(GPR_ERROR, "grpc_call_start_batch(headers) failed", 0);
+    LogError("grpc_ohos: grpc_call_start_batch(headers) failed");
     FailInline(op, GRPC_STATUS_INTERNAL, "Failed to start gRPC call (invalid metadata?)");
     if (error) *error = "grpc_call_start_batch(headers) failed";
     grpc_call_unref(call_);
@@ -388,9 +428,12 @@ void Call::Construct(const std::string& method, int64_t timeoutMs,
 Call::~Call() {
   if (call_ != nullptr) {
     // Only reachable when no batch is in flight (pending ops hold a
-    // shared_ptr to this Call), so an unref is all that is needed.
-    grpc_call_cancel_with_status(call_, GRPC_STATUS_CANCELLED, "Call destroyed",
-                                 nullptr);
+    // shared_ptr to this Call), so an unref is all that is needed for a
+    // call that already has its final status.
+    if (!finished_.load()) {
+      grpc_call_cancel_with_status(call_, GRPC_STATUS_CANCELLED,
+                                   "Call destroyed", nullptr);
+    }
     grpc_call_unref(call_);
     call_ = nullptr;
   }
@@ -404,10 +447,10 @@ bool Call::StartBatch(grpc_op* ops, size_t n, PendingOp* op) {
   void* tag = static_cast<void*>(op);
   CompletionService& svc = CompletionService::Instance();
   svc.Register(tag, op);
-  grpc_call_error err = grpc_call_start_batch(call_, ops, n, tag, nullptr);
+  const grpc_call_error err = grpc_call_start_batch(call_, ops, n, tag, nullptr);
   if (err != GRPC_CALL_OK) {
     svc.Take(tag);
-    grpc_absl_log_int(GPR_ERROR, "grpc_call_start_batch error=", err);
+    LogError("grpc_ohos: grpc_call_start_batch failed");
     return false;
   }
   return true;
@@ -418,19 +461,19 @@ bool Call::StartBatch(grpc_op* ops, size_t n, PendingOp* op) {
 bool Call::FailInline(PendingOp* op, int code, const std::string& details) {
   OpResult r;
   r.status = Status{code, details};
-  OpCallback cb = op->callback;
+  OpCallback cb = std::move(op->callback);
   if (op->type == PendingOp::HEADERS) {
     std::lock_guard<std::mutex> lock(mu_);
     headersResult_ = r;
     headersDone_ = true;
-    cb = headersCallback_;
+    cb = std::move(headersCallback_);
     headersCallback_ = nullptr;
   }
   DestroyBuffer(op->sendBuffer);
   DestroyBuffer(op->recvBuffer);
   delete op;
   if (cb) {
-    cb(r);
+    cb(std::move(r));
   }
   return true;
 }
@@ -438,7 +481,7 @@ bool Call::FailInline(PendingOp* op, int code, const std::string& details) {
 // Completion thread. Reads core-owned output fields only after the batch
 // event has been published (core fills them before publishing the event).
 void Call::Complete(PendingOp* op, int success) {
-  OpCallback cb = op->callback;
+  OpCallback cb = std::move(op->callback);
   OpResult r;
   switch (op->type) {
     case PendingOp::HEADERS: {
@@ -452,10 +495,10 @@ void Call::Complete(PendingOp* op, int success) {
       // Hand the result to a pending StartRecvHeaders(), or keep it until
       // one arrives.
       std::lock_guard<std::mutex> lock(op->call->mu_);
+      cb = std::move(op->call->headersCallback_);
+      op->call->headersCallback_ = nullptr;
       op->call->headersResult_ = r;
       op->call->headersDone_ = true;
-      cb = op->call->headersCallback_;
-      op->call->headersCallback_ = nullptr;
       break;
     }
     case PendingOp::SEND:
@@ -475,17 +518,29 @@ void Call::Complete(PendingOp* op, int success) {
         r.eof = true;  // server half-closed
         break;
       }
-      grpc_byte_buffer_reader reader;
-      if (grpc_byte_buffer_reader_init(&reader, op->recvBuffer)) {
-        grpc_slice slice;
-        while (grpc_byte_buffer_reader_next(&reader, &slice)) {
-          const uint8_t* begin = GRPC_SLICE_START_PTR(slice);
-          r.message.insert(r.message.end(), begin, begin + GRPC_SLICE_LENGTH(slice));
-          grpc_slice_unref(slice);
+      grpc_byte_buffer* buffer = op->recvBuffer;
+      if (buffer->type == GRPC_BB_RAW &&
+          buffer->data.raw.slice_buffer.count <= 1) {
+        // Single slice: keep a reference instead of copying the bytes; the
+        // JS thread copies them once when it builds the result.
+        if (buffer->data.raw.slice_buffer.count == 1) {
+          r.messageSlice =
+              grpc_slice_ref(buffer->data.raw.slice_buffer.slices[0]);
         }
-        grpc_byte_buffer_reader_destroy(&reader);
+      } else {
+        grpc_byte_buffer_reader reader;
+        if (grpc_byte_buffer_reader_init(&reader, buffer)) {
+          grpc_slice slice;
+          while (grpc_byte_buffer_reader_next(&reader, &slice)) {
+            const uint8_t* begin = GRPC_SLICE_START_PTR(slice);
+            r.message.insert(r.message.end(), begin,
+                             begin + GRPC_SLICE_LENGTH(slice));
+            grpc_slice_unref(slice);
+          }
+          grpc_byte_buffer_reader_destroy(&reader);
+        }
       }
-      DestroyBuffer(op->recvBuffer);
+      DestroyBuffer(buffer);
       break;
     }
     case PendingOp::FINISH: {
@@ -503,13 +558,14 @@ void Call::Complete(PendingOp* op, int success) {
         gpr_free(details);
       }
       GrpcArrayToMetadata(op->call->recvTrailingMd_, &r.metadata);
+      op->call->finished_.store(true);
       break;
     }
     case PendingOp::WATCH:
       break;  // handled by CompletionService::Run
   }
   if (cb) {
-    cb(r);
+    cb(std::move(r));
   }
 }
 
@@ -519,7 +575,7 @@ bool Call::StartRecvHeaders(OpCallback cb) {
     OpResult r = headersResult_;
     lock.unlock();
     if (cb) {
-      cb(r);
+      cb(std::move(r));
     }
     return true;
   }
@@ -528,7 +584,7 @@ bool Call::StartRecvHeaders(OpCallback cb) {
     if (cb) {
       OpResult r;
       r.status = Status{GRPC_STATUS_INTERNAL, "Headers already requested"};
-      cb(r);
+      cb(std::move(r));
     }
     return true;
   }
@@ -537,7 +593,8 @@ bool Call::StartRecvHeaders(OpCallback cb) {
   return false;
 }
 
-bool Call::StartSend(const uint8_t* data, size_t len, OpCallback cb) {
+bool Call::StartSend(const uint8_t* data, size_t len, bool closeAfter,
+                     OpCallback cb) {
   auto* op = new PendingOp();
   op->type = PendingOp::SEND;
   op->call = shared_from_this();
@@ -552,11 +609,17 @@ bool Call::StartSend(const uint8_t* data, size_t len, OpCallback cb) {
                       "Failed to allocate message buffer");
   }
 
-  grpc_op o;
-  memset(&o, 0, sizeof(o));
-  o.op = GRPC_OP_SEND_MESSAGE;
-  o.data.send_message.send_message = op->sendBuffer;
-  if (!StartBatch(&o, 1, op)) {
+  grpc_op ops[2];
+  memset(ops, 0, sizeof(ops));
+  ops[0].op = GRPC_OP_SEND_MESSAGE;
+  ops[0].data.send_message.send_message = op->sendBuffer;
+  size_t count = 1;
+  if (closeAfter) {
+    // The last message and the half-close travel in one batch.
+    ops[1].op = GRPC_OP_SEND_CLOSE_FROM_CLIENT;
+    count = 2;
+  }
+  if (!StartBatch(ops, count, op)) {
     return FailInline(op, GRPC_STATUS_INTERNAL, "grpc_call_start_batch(send) failed");
   }
   return false;
@@ -595,12 +658,13 @@ bool Call::StartRecv(OpCallback cb) {
 
 bool Call::StartFinish(OpCallback cb) {
   {
-    std::lock_guard<std::mutex> lock(mu_);
+    std::unique_lock<std::mutex> lock(mu_);
     if (finishStarted_) {
+      lock.unlock();
       OpResult r;
       r.status = Status{GRPC_STATUS_INTERNAL, "Finish already requested"};
       if (cb) {
-        cb(r);
+        cb(std::move(r));
       }
       return true;
     }
@@ -630,6 +694,26 @@ void Call::Cancel(int code, const std::string& details) {
   }
   grpc_call_cancel_with_status(call_, static_cast<grpc_status_code>(code),
                                details.c_str(), nullptr);
+}
+
+bool Call::GetAuthContext(MetadataMap* out) {
+  if (call_ == nullptr) {
+    return false;
+  }
+  // The context is owned by the call; the reference returned here must be
+  // released (grpc_auth_context_release only drops that reference).
+  grpc_auth_context* ctx = grpc_call_auth_context(call_);
+  if (ctx == nullptr) {
+    return false;
+  }
+  grpc_auth_property_iterator it = grpc_auth_context_property_iterator(ctx);
+  const grpc_auth_property* property = nullptr;
+  while ((property = grpc_auth_property_iterator_next(&it)) != nullptr) {
+    out->emplace_back(property->name,
+                      std::string(property->value, property->value_length));
+  }
+  grpc_auth_context_release(ctx);
+  return true;
 }
 
 }  // namespace grpc_ohos

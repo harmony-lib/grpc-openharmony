@@ -360,6 +360,7 @@ export class Client {
      * call after that. */
     emitter.call = call;
     let responseMessage: ResponseType | null = null;
+    let receivedStatus = false;
     let callerStackError: Error | null = new Error();
     const responseCallback = callProperties.callback!;
     call.start(callProperties.metadata, {
@@ -368,15 +369,25 @@ export class Client {
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onReceiveMessage(message: any) {
+        if (responseMessage !== null) {
+          call.cancelWithStatus(
+            Status.UNIMPLEMENTED,
+            'Too many responses received'
+          );
+        }
         responseMessage = message;
       },
       onReceiveStatus(status: StatusObject) {
+        if (receivedStatus) {
+          return;
+        }
+        receivedStatus = true;
         if (status.code === Status.OK) {
           if (responseMessage === null) {
             responseCallback(
               callErrorFromStatus(
                 {
-                  code: Status.INTERNAL,
+                  code: Status.UNIMPLEMENTED,
                   details: 'No message received',
                   metadata: status.metadata,
                 },
@@ -387,14 +398,12 @@ export class Client {
             responseCallback(null, responseMessage);
           }
         } else {
-          responseCallback(
-            callErrorFromStatus(status, getErrorStackString(callerStackError!))
-          );
+          const callerStack = getErrorStackString(callerStackError!);
+          responseCallback(callErrorFromStatus(status, callerStack));
         }
         /* Avoid retaining the callerStackError object in the call context of
          * the status event handler. */
         callerStackError = null;
-        responseMessage = null;
         emitter.emit('status', status);
       },
     });
@@ -455,7 +464,7 @@ export class Client {
       };
     let callProperties: CallProperties<RequestType, ResponseType> = {
       metadata: checkedArguments.metadata,
-      call: new ClientWritableStreamImpl<RequestType>(),
+      call: new ClientWritableStreamImpl<RequestType>(serialize),
       channel: this[CHANNEL_SYMBOL],
       methodDefinition: methodDefinition,
       callOptions: this.finalizeCallOptions(
@@ -486,6 +495,7 @@ export class Client {
     );
     emitter.call = call;
     let responseMessage: ResponseType | null = null;
+    let receivedStatus = false;
     let callerStackError: Error | null = new Error();
     const responseCallback = callProperties.callback!;
     call.start(callProperties.metadata, {
@@ -494,36 +504,43 @@ export class Client {
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onReceiveMessage(message: any) {
-        responseMessage = message;
-      },
-      onReceiveStatus(status: StatusObject) {
-        // The result is delivered through the callback only, as upstream.
-        let error: ServiceError | null = null;
-        if (status.code === Status.OK) {
-          if (responseMessage === null) {
-            error = callErrorFromStatus(
-              {
-                code: Status.INTERNAL,
-                details: 'No message received',
-                metadata: status.metadata,
-              },
-              getErrorStackString(callerStackError!)
-            );
-          }
-        } else {
-          error = callErrorFromStatus(
-            status,
-            getErrorStackString(callerStackError!)
+        if (responseMessage !== null) {
+          call.cancelWithStatus(
+            Status.UNIMPLEMENTED,
+            'Too many responses received'
           );
         }
-        if (error) {
-          responseCallback(error);
-          emitter.emit('error', error);
-        } else {
-          responseCallback(null, responseMessage!);
+        responseMessage = message;
+        call.startRead();
+      },
+      onReceiveStatus(status: StatusObject) {
+        if (receivedStatus) {
+          return;
         }
+        receivedStatus = true;
+        // The result is delivered through the callback only, as upstream.
+        if (status.code === Status.OK) {
+          if (responseMessage === null) {
+            responseCallback(
+              callErrorFromStatus(
+                {
+                  code: Status.UNIMPLEMENTED,
+                  details: 'No message received',
+                  metadata: status.metadata,
+                },
+                getErrorStackString(callerStackError!)
+              )
+            );
+          } else {
+            responseCallback(null, responseMessage);
+          }
+        } else {
+          const callerStack = getErrorStackString(callerStackError!);
+          responseCallback(callErrorFromStatus(status, callerStack));
+        }
+        /* Avoid retaining the callerStackError object in the call context of
+         * the status event handler. */
         callerStackError = null;
-        responseMessage = null;
         emitter.emit('status', status);
       },
     });
@@ -589,7 +606,7 @@ export class Client {
     let callProperties: CallProperties<RequestType, ResponseType> = {
       argument: argument,
       metadata: checkedArguments.metadata,
-      call: new ClientReadableStreamImpl<ResponseType>(),
+      call: new ClientReadableStreamImpl<ResponseType>(deserialize),
       channel: this[CHANNEL_SYMBOL],
       methodDefinition: methodDefinition,
       callOptions: this.finalizeCallOptions(
@@ -618,6 +635,7 @@ export class Client {
       callProperties.channel
     );
     stream.call = call;
+    let receivedStatus = false;
     let callerStackError: Error | null = new Error();
     call.start(callProperties.metadata, {
       onReceiveMetadata(metadata: Metadata) {
@@ -628,13 +646,19 @@ export class Client {
         (stream as ClientReadableStreamImpl<ResponseType>).push(message);
       },
       onReceiveStatus(status: StatusObject) {
+        if (receivedStatus) {
+          return;
+        }
+        receivedStatus = true;
+        (stream as ClientReadableStreamImpl<ResponseType>).push(null);
         if (status.code !== Status.OK) {
           stream.emit(
             'error',
             callErrorFromStatus(status, getErrorStackString(callerStackError!))
           );
         }
-        (stream as ClientReadableStreamImpl<ResponseType>).push(null);
+        /* Avoid retaining the callerStackError object in the call context of
+         * the status event handler. */
         callerStackError = null;
         stream.emit('status', status);
       },
@@ -675,7 +699,7 @@ export class Client {
       };
     let callProperties: CallProperties<RequestType, ResponseType> = {
       metadata: checkedArguments.metadata,
-      call: new ClientDuplexStreamImpl<RequestType, ResponseType>(),
+      call: new ClientDuplexStreamImpl<RequestType, ResponseType>(serialize, deserialize),
       channel: this[CHANNEL_SYMBOL],
       methodDefinition: methodDefinition,
       callOptions: this.finalizeCallOptions(
@@ -704,6 +728,7 @@ export class Client {
       callProperties.channel
     );
     stream.call = call;
+    let receivedStatus = false;
     let callerStackError: Error | null = new Error();
     call.start(callProperties.metadata, {
       onReceiveMetadata(metadata: Metadata) {
@@ -716,15 +741,21 @@ export class Client {
         );
       },
       onReceiveStatus(status: StatusObject) {
+        if (receivedStatus) {
+          return;
+        }
+        receivedStatus = true;
+        (stream as ClientDuplexStreamImpl<RequestType, ResponseType>).push(
+          null
+        );
         if (status.code !== Status.OK) {
           stream.emit(
             'error',
             callErrorFromStatus(status, getErrorStackString(callerStackError!))
           );
         }
-        (stream as ClientDuplexStreamImpl<RequestType, ResponseType>).push(
-          null
-        );
+        /* Avoid retaining the callerStackError object in the call context of
+         * the status event handler. */
         callerStackError = null;
         stream.emit('status', status);
       },

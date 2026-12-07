@@ -14,6 +14,7 @@
  */
 
 import { CallCredentials } from './call-credentials';
+import { AuthContext } from './auth-context';
 import { Status } from './constants';
 import { Deadline } from './deadline';
 import { Metadata } from './metadata';
@@ -168,6 +169,7 @@ export interface MessageContext {
 export interface Call {
   cancelWithStatus(status: Status, details: string): void;
   getPeer(): string;
+  getAuthContext(): AuthContext | null;
   start(metadata: Metadata, listener: InterceptingListener): void;
   sendMessageWithContext(context: MessageContext, message: Buffer): void;
   startRead(): void;

@@ -17,6 +17,50 @@ import buffer from '@ohos.buffer';
 
 export type Buffer = buffer.Buffer;
 
+/**
+ * Serialized message → JS Uint8Array accepted by the native bridge.
+ *
+ * An @ohos.buffer.Buffer is not a JS typed array, so it cannot be passed to
+ * NAPI. The bridge copies the bytes into the gRPC core when the send starts,
+ * so this only needs a *view* over the Buffer's backing store: no copy is
+ * made on the TS side. As with upstream (a Node stream keeps the chunk
+ * until it is written), the serialized message must not be modified after
+ * write() returns.
+ */
+export function bufferToUint8Array(message: Buffer): Uint8Array {
+  if (message instanceof Uint8Array) {
+    return message;
+  }
+  const length = message.length;
+  const backing: ArrayBufferLike | undefined = message.buffer;
+  if (backing instanceof ArrayBuffer && backing.byteLength === length) {
+    // buffer.from(arrayBuffer): the Buffer covers the whole backing store
+    // (@ohos.buffer.Buffer has no byteOffset).
+    return new Uint8Array(backing);
+  }
+  // A Buffer with internal offset/length or a lazy backing store: read the
+  // bytes one by one (rare; only for hand-built buffers).
+  const copy = new Uint8Array(length);
+  for (let i = 0; i < length; i++) {
+    copy[i] = message.readUInt8(i);
+  }
+  return copy;
+}
+
+/**
+ * Message bytes from the native bridge → ArrayBuffer accepted by
+ * deserializers. The native layer creates an ArrayBuffer of exactly the
+ * message size, so this is the zero-copy path.
+ */
+export function uint8ArrayToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const backing = bytes.buffer;
+  if (backing instanceof ArrayBuffer && bytes.byteOffset === 0 &&
+      backing.byteLength === bytes.byteLength) {
+    return backing;
+  }
+  return backing.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
 export interface BufferClass extends NodeBuffer {
   new(str: string, encoding?: string): Buffer;
   new(size: number): Buffer;

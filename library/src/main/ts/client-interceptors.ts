@@ -33,6 +33,7 @@ import { Channel } from './channel';
 import { CallOptions } from './client';
 import { ClientMethodDefinition } from './make-client';
 import { getErrorMessage } from './error';
+import { AuthContext } from './auth-context';
 import { Buffer } from './wrapper/buffer';
 
 /**
@@ -194,6 +195,7 @@ export interface InterceptorOptions extends CallOptions {
 export interface InterceptingCallInterface {
   cancelWithStatus(status: Status, details: string): void;
   getPeer(): string;
+  getAuthContext(): AuthContext | null;
   start(metadata: Metadata, listener?: Partial<InterceptingListener>): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sendMessageWithContext(context: MessageContext, message: any): void;
@@ -253,6 +255,10 @@ export class InterceptingCall implements InterceptingCallInterface {
 
   getPeer() {
     return this.nextCall.getPeer();
+  }
+
+  getAuthContext(): AuthContext | null {
+    return this.nextCall.getAuthContext();
   }
 
   private processPendingMessage() {
@@ -393,6 +399,9 @@ class BaseInterceptingCall implements InterceptingCallInterface {
   getPeer(): string {
     return this.call.getPeer();
   }
+  getAuthContext(): AuthContext | null {
+    return this.call.getAuthContext();
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sendMessageWithContext(context: MessageContext, message: any): void {
     let serialized: Buffer;
@@ -421,27 +430,16 @@ class BaseInterceptingCall implements InterceptingCallInterface {
         interceptingListener?.onReceiveMetadata?.(metadata);
       },
       onReceiveMessage: message => {
+        // `message` carries the raw response bytes as an ArrayBuffer (no
+        // copy: it is the buffer the native bridge handed over).
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         let deserialized: any;
         try {
-          const msgBuffer = message as Buffer;
-          const arrayBuffer = msgBuffer.buffer;
-          // @ohos.buffer.Buffer has no byteOffset (it is 0)
-          const rawOffset = (msgBuffer as unknown as Record<string, Object>)['byteOffset'];
-          const offset = typeof rawOffset === 'number' ? rawOffset : 0;
-          const length = msgBuffer.length;
-          let bufferToDeserialize: ArrayBuffer;
-          if (offset !== 0 || length !== arrayBuffer.byteLength) {
-            bufferToDeserialize = arrayBuffer.slice(offset, offset + length);
-          } else {
-            bufferToDeserialize = arrayBuffer;
-          }
-          deserialized =
-            this.methodDefinition.responseDeserialize(bufferToDeserialize);
+          deserialized = this.methodDefinition.responseDeserialize(message);
         } catch (e) {
           readError = {
             code: Status.INTERNAL,
-            details: `Response message deserialization failure: ${getErrorMessage(e)}`,
+            details: `Response message parsing error: ${getErrorMessage(e)}`,
             metadata: new Metadata(),
           };
           this.call.cancelWithStatus(readError.code, readError.details);
@@ -457,9 +455,6 @@ class BaseInterceptingCall implements InterceptingCallInterface {
         }
       },
     });
-    // Simplification vs upstream flow control: reads are driven continuously
-    // by the native layer, so start reading immediately.
-    this.call.startRead();
   }
   startRead() {
     this.call.startRead();

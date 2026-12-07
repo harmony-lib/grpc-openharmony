@@ -116,7 +116,10 @@ client.close();
 - `createInsecure()` 为 h2c 明文；`createSsl(rootCerts, privateKey?, certChain?, verifyOptions?)` 参数可为 PEM 内容或文件路径。
 - C core 始终校验服务端证书；自签服务端需把其证书 PEM 作为根证书，并用 `grpc.ssl_target_name_override` 固定校验主机名。`rejectUnauthorized:false` 与 `checkServerIdentity` 不支持（传入会抛错）。
 - 错误携带真实 gRPC 状态码（`ServiceError.code / details / metadata`）。
-- 流事件：`metadata` / `data` / `status` / `error` / `end`；可写流另有 `finish`。
+- 流事件：`metadata` / `data` / `status` / `error` / `end`；可写流另有 `finish`（半关闭完成且全部写入已刷新后触发）与 `drain`（写入排队超过 16 条时 `write()` 返回 `false`，队列清空后触发），与 Node.js 流语义一致。
+- 读背压：只读/双向流按 Node.js `Readable` 语义工作——挂 `data` 监听进入流动模式；`read()` 为暂停模式；未消费的消息最多缓冲 16 条，随后停止从网络拉取。
+- `getAuthContext()`：所有调用对象均可取，TLS 通道上返回 `{ transportSecurityType: 'ssl' }`，最终状态到达后始终可用。
+- 通道选项：所有 `grpc.*` 前缀、值为字符串或整数的选项按名称透传给 C core（如 `grpc.max_receive_message_length`、`grpc.keepalive_time_ms`、`grpc.default_authority`），C core 忽略未知的名称；`grpc-node.*` 仅存在于上游纯 JS 实现，此处忽略。
 - deadline：流式方法通过 `CallOptions.deadline`（或 `grpc.timeout_ms` / `grpc.deadline`），一元方法通过 `metadata.getOptions().deadline`；`waitForReady` 同理。
 - `close()`：可写/双向流等价 `end()`，只读流等价 `cancel()`。
 - 不包含服务端 API（`Server`、服务端凭据与拦截器）、channelz/admin，以及动态加载 `load` / `loadObject`（消息代码在构建期生成）。
@@ -157,6 +160,7 @@ protoc -I=pb --go_out=pb --go-grpc_out=pb pb/calculation.proto
 - 每个进行中的操作持有 `Call` 的 `shared_ptr`，保证有 batch 在途时 `grpc_call` 不会被销毁。
 - 核心代码不使用 `abort()` / `GPR_ASSERT`，失败以状态值或异常报告，由 NAPI 层转成 JS 错误。
 - 连接状态监听使用 C core 的 `grpc_channel_watch_connectivity_state`（非轮询）。
+- 接收路径：最终状态（`RECV_STATUS_ON_CLIENT`）在调用创建时即挂起，与按需单条拉取的 `RECV_MESSAGE` 并行，因此 deadline、服务端取消、传输失败在应用不读取时也能被感知；OK 状态在读取到流结束后才交付（与上游一致）。
 
 ## 工程结构
 
@@ -166,7 +170,7 @@ library/                     # @ohos/grpc（HAR）
   src/main/ts/               # grpc-node 风格 TS 门面（client / call / channel / metadata / credentials / interceptors）
   src/main/cpp/
     grpc_core.cpp/.h         # gRPC C core 封装
-    grpc_napi.cpp            # NAPI 桥（grpcChannelCreate / grpcCallCreate / grpcCallSend … 12 个导出）
+    grpc_napi.cpp            # NAPI 桥（grpcChannelCreate / grpcCallCreate / grpcCallSend … 12 个导出，元数据为并行数组）
     napi_init.cpp            # 模块注册（libgrpc_napi.so）
     types/libgrpc_napi/      # NAPI 类型声明
     thirdparty/grpc/         # grpc 1.78.1 预编译静态库（Git LFS）
