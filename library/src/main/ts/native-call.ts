@@ -35,7 +35,6 @@ import { getErrorMessage } from './error';
 import { restrictControlPlaneStatusCode } from './control-plane-status';
 import { computeServiceUrl } from './uri-parser';
 import { getNextCallNumber } from './call-number';
-import { metadataToNativeEntries, metadataFromNativeEntries } from './native-metadata';
 import { Buffer, bufferToUint8Array, uint8ArrayToArrayBuffer } from './wrapper/buffer';
 
 /**
@@ -60,7 +59,7 @@ function toStatusObject(status: NativeStatus): StatusObject {
   return {
     code: status.code as Status,
     details: status.details,
-    metadata: metadataFromNativeEntries(status.metadata),
+    metadata: Metadata.fromNativeEntries(status.metadata),
   };
 }
 
@@ -205,7 +204,7 @@ export class NativeCall implements Call {
       this.failBeforeStart(Status.DEADLINE_EXCEEDED, 'Deadline exceeded');
       return;
     }
-    const entries = metadataToNativeEntries(finalMetadata);
+    const entries = finalMetadata.toNativeEntries();
     let handle: number;
     try {
       handle = callCreate(
@@ -245,7 +244,7 @@ export class NativeCall implements Call {
           return;
         }
         this.headersDelivered = true;
-        this.listener?.onReceiveMetadata(metadataFromNativeEntries(headers));
+        this.listener?.onReceiveMetadata(Metadata.fromNativeEntries(headers));
         this.flushHeldMessage();
       },
       () => {

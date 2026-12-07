@@ -24,12 +24,13 @@ import { Buffer } from './wrapper/buffer';
  *
  *   double cpu_utilization = 1;
  *   double mem_utilization = 2;
- *   double application_utilization = 9;
- *   map<string, double> request_cost = 3;
- *   map<string, double> utilization = 4;
- *   double rps_fractional = 7;
- *   double eps = 6;
+ *   uint64 rps = 3 [deprecated = true];
+ *   map<string, double> request_cost = 4;
+ *   map<string, double> utilization = 5;
+ *   double rps_fractional = 6;
+ *   double eps = 7;
  *   map<string, double> named_metrics = 8;
+ *   double application_utilization = 9;
  *
  * The report is encoded with a small hand-written protobuf writer, so no
  * generated message code is needed for it.
@@ -203,16 +204,16 @@ export class PerRequestMetricRecorder {
       w.double(9, m.application_utilization);
     }
     if (m.request_cost) {
-      w.stringDoubleMap(3, m.request_cost);
+      w.stringDoubleMap(4, m.request_cost);
     }
     if (m.utilization) {
-      w.stringDoubleMap(4, m.utilization);
+      w.stringDoubleMap(5, m.utilization);
     }
     if (m.rps_fractional !== undefined) {
-      w.double(7, m.rps_fractional);
+      w.double(6, m.rps_fractional);
     }
     if (m.eps !== undefined) {
-      w.double(6, m.eps);
+      w.double(7, m.eps);
     }
     if (m.named_metrics) {
       w.stringDoubleMap(8, m.named_metrics);

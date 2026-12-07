@@ -107,6 +107,11 @@ export class ChannelImplementation implements Channel {
         'Channel credentials must be a ChannelCredentials object'
       );
     }
+    if (options) {
+      if (typeof options !== 'object') {
+        throw new TypeError('Channel options must be an object');
+      }
+    }
     this.options = Object.assign({}, options);
     this.target = target;
     this.credentials = credentials;
@@ -213,6 +218,14 @@ export class ChannelImplementation implements Channel {
     parentCall: ServerSurfaceCall | null,
     propagateFlags: number | null | undefined
   ): Call {
+    if (typeof method !== 'string') {
+      throw new TypeError('Channel#createCall: method must be a string');
+    }
+    if (!(typeof deadline === 'number' || deadline instanceof Date)) {
+      throw new TypeError(
+        'Channel#createCall: deadline must be a number or Date'
+      );
+    }
     if (this.handle === null) {
       throw new Error('Channel has been shut down');
     }

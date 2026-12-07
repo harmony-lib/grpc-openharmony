@@ -16,8 +16,18 @@
 import { log } from './logging';
 import { LogVerbosity } from './constants';
 import { getErrorMessage } from './error';
-import { Buffer } from './wrapper/buffer';
+import { Buffer, bufferToUint8Array, uint8ArrayToArrayBuffer } from './wrapper/buffer';
 import buffer from '@ohos.buffer';
+
+/**
+ * Metadata in the form used by the native bridge: one element per entry, so
+ * repeated keys are preserved. Values of `-bin` keys are raw bytes.
+ * @internal
+ */
+interface NativeMetadataEntries {
+  keys: string[];
+  values: Array<string | Uint8Array>;
+}
 
 /**
  * Local HTTP/2 header type definitions (Node's `http2.OutgoingHttpHeaders` /
@@ -271,6 +281,55 @@ export class Metadata {
    */
   getOpaque(key: string) {
     return this.opaqueData?.get(key);
+  }
+
+  /**
+   * @internal The form in which metadata crosses the native bridge: two
+   * parallel arrays with one element per entry (repeated keys preserved).
+   * `-bin` values are raw bytes, so no base64 encoding is needed.
+   */
+  toNativeEntries(): NativeMetadataEntries {
+    const keys: string[] = [];
+    const values: Array<string | Uint8Array> = [];
+    for (const [key, vals] of this.internalRepr) {
+      for (const value of vals) {
+        keys.push(key);
+        let entry: string | Uint8Array;
+        if (buffer.isBuffer(value)) {
+          entry = bufferToUint8Array(value as Buffer) as Uint8Array;
+        } else {
+          entry = value as string;
+        }
+        values.push(entry);
+      }
+    }
+    return { keys, values };
+  }
+
+  /**
+   * @internal Builds a Metadata object from the native bridge form (see
+   * toNativeEntries()).
+   */
+  static fromNativeEntries(entries: NativeMetadataEntries): Metadata {
+    const result = new Metadata();
+    const count = Math.min(entries.keys.length, entries.values.length);
+    for (let i = 0; i < count; i++) {
+      const key = entries.keys[i];
+      const value = entries.values[i];
+      try {
+        if (typeof value === 'string') {
+          result.add(key, value);
+        } else {
+          result.add(key, buffer.from(uint8ArrayToArrayBuffer(value)));
+        }
+      } catch (error) {
+        const message = `Failed to add metadata entry ${key}. ${getErrorMessage(
+          error
+        )}. For more information see https://github.com/grpc/grpc-node/issues/1173`;
+        log(LogVerbosity.ERROR, message);
+      }
+    }
+    return result;
   }
 
   /**
