@@ -142,13 +142,14 @@ client.close();
 
 1. proto 文件放入 `entry/src/main/ets/turbo-trans-protobuf-generated/`（当前为 `calculation.proto`，11 个 RPC 覆盖四种模式，其中 `NotImplemented` 在服务端故意不实现，用于演示 `UNIMPLEMENTED`）。
 2. 根 `hvigorfile.ts` 注册 `turboTransProtobufPlugin`（依赖 `@hadss/turbo-trans-protobuf-plugin`，见 `hvigor/hvigor-config.json5`）。
-3. gRPC 插件二进制随仓库携带于 `tools/protoc-gen-ArkTS/`，`hvigorfile.ts` 构建前自动部署到 `.hvigor/cache/protoc-gen-ArkTS/`（protoc 与 ArkTS 基础插件由 turbo 插件自动下载）。
-4. 生成 `calculation.ets`：ArkTS 消息类 + `serviceDef` + **grpc-node 风格 `CalculationServiceClient`**，其导入契约即本库：
+3. gRPC 插件的源码在本仓库的 `turbo-trans-protobuf-GRPCPlugin/`，预编译的二进制随仓库携带于 `tools/protoc-gen-ArkTS/`，根 `hvigorfile.ts` 在构建前自动部署到 `.hvigor/cache/protoc-gen-ArkTS/`（二进制更新后会重新部署；protoc 与 ArkTS 基础插件由 turbo 插件自动下载）。
+4. 生成 `calculation.ets`：ArkTS 消息类 + 服务定义 + **grpc-node 风格 `CalculationServiceClient`**，其导入契约即本库：
 
 ```typescript
 import { grpc as grpc_1, ServiceDefinition } from '@ohos/grpc';
 // ...
-grpc_1.makeGenericClientConstructor(serviceDef, 'CalculationService', undefined)
+const _CalculationServiceClientBase = grpc_1.makeGenericClientConstructor(
+  _CalculationServiceServiceDef, 'CalculationService', undefined);
 ```
 
 修改 proto 后重新构建即可同步生成代码；服务端 Go 代码用 protoc 重新生成：
@@ -191,10 +192,12 @@ entry/                       # 演示 HAP
   src/main/ets/components/   # DemoTheme（设计令牌）、DemoWidgets（页面骨架 / 导航栏 / 分组列表 / 控制台）
   src/main/ets/utils/        # DemoKit（客户端工厂、日志）、GrpcTls（TLS 凭据）
   src/main/ets/turbo-trans-protobuf-generated/  # proto + 生成代码
-grpc-server/                 # Go 测试服务端（10 RPC，明文/TLS）
+grpc-server/                 # Go 测试服务端（11 RPC，明文/TLS）
   cmd/gencert/               # 自签证书生成
   cmd/smoketest/             # 全 RPC 冒烟测试
-tools/protoc-gen-ArkTS/      # gRPC protoc 插件二进制（构建时自动部署）
+turbo-trans-protobuf-GRPCPlugin/  # gRPC protoc 插件源码（生成 CalculationServiceClient 等客户端绑定代码）
+  src/protobuf_grpc.cpp      # 生成逻辑；修改后按其 README 编译
+tools/protoc-gen-ArkTS/      # 上述插件编译出的二进制（Windows / Linux / macOS，构建时自动部署）
 ```
 
 ## 注意事项

@@ -20,7 +20,10 @@
 **/*.make
 **/*.cmake
 **/*.includecache
-**/*.check_cache
+**//*.check_cache
 **/install_manifest.txt
+
+# CMake build tree of turbo-trans-protobuf-GRPCPlugin (binaries are shipped in tools/protoc-gen-ArkTS)
+turbo-trans-protobuf-GRPCPlugin/build_cmake/
 # Demo TLS private key (regenerate with: go run ./cmd/gencert)
 grpc-server/certs/server.key
