@@ -6,12 +6,13 @@
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoTopBar, DemoButton, DemoLogView } from '../components/DemoWidgets';
+import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import { Theme } from '../components/DemoTheme';
 
 @Entry
 @Component
 struct DeadlineCancelPage {
-  @State logText: string = '点击按钮验证超时与取消';
+  @State logText: string = '';
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
@@ -109,31 +110,44 @@ struct DeadlineCancelPage {
       });
   }
 
+  private actions(): DemoAction[] {
+    return [
+      { title: 'deadline 超时', subtitle: 'Fibonacci(50)，deadline = 1000ms → DEADLINE_EXCEEDED',
+        symbol: $r('sys.symbol.clock'), tint: Theme.orange, run: () => {
+          this.runDeadline();
+        } },
+      { title: '客户端 cancel()', subtitle: 'Fibonacci(50)，1200ms 后取消 → CANCELLED',
+        symbol: $r('sys.symbol.xmark_circle'), tint: Theme.red, run: () => {
+          this.runCancel();
+        } },
+      { title: '一元调用立即取消', subtitle: 'Add 发出后立即 cancel()',
+        symbol: $r('sys.symbol.bolt_fill'), tint: Theme.purple, run: () => {
+          this.runUnaryCancel();
+        } },
+      { title: 'waitForReady', subtitle: '端口未监听时等待至 deadline，而非立即 UNAVAILABLE',
+        symbol: $r('sys.symbol.timer'), tint: Theme.blue, run: () => {
+          this.runWaitForReady();
+        } }
+    ];
+  }
+
   build() {
     Column() {
-      DemoTopBar({ title: '007 超时与取消' })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        DemoButton({ label: 'deadline 超时', isEnabled: !this.busy, onTap: () => {
-          this.runDeadline();
-        } })
-        DemoButton({ label: '客户端 cancel()', isEnabled: !this.busy, onTap: () => {
-          this.runCancel();
-        } })
-        DemoButton({ label: '一元立即取消', isEnabled: !this.busy, onTap: () => {
-          this.runUnaryCancel();
-        } })
-        DemoButton({ label: 'waitForReady', isEnabled: !this.busy, onTap: () => {
-          this.runWaitForReady();
-        } })
-        DemoButton({ label: '清空日志', isEnabled: true, onTap: () => {
+      DemoTestPage({
+        title: '超时与取消',
+        subtitle: '007 · Deadline & Cancellation',
+        log: this.logText,
+        busy: this.busy,
+        onClear: () => {
           this.logText = this.buf.clear();
-        } })
+        }
+      }) {
+        DemoLargeTitle({
+          title: '超时与取消',
+          desc: 'deadline 到期返回 DEADLINE_EXCEEDED，cancel() 返回 CANCELLED；waitForReady 让调用等待通道就绪。'
+        })
+        DemoActionGroup({ header: '调用测试', items: this.actions(), isEnabled: !this.busy })
       }
-      .width('100%')
-      DemoLogView({ log: this.logText, busy: this.busy })
     }
-    .width('100%')
-    .height('100%')
-    .padding(16)
   }
 }

@@ -6,12 +6,13 @@
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoTopBar, DemoButton, DemoLogView } from '../components/DemoWidgets';
+import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import { Theme } from '../components/DemoTheme';
 
 @Entry
 @Component
 struct ServerStreamPage {
-  @State logText: string = '点击按钮验证服务端流 RPC';
+  @State logText: string = '';
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
@@ -144,31 +145,44 @@ struct ServerStreamPage {
     });
   }
 
+  private actions(): DemoAction[] {
+    return [
+      { title: 'Fibonacci 事件序列', subtitle: 'metadata → data × 10 → status(trailer) → end',
+        symbol: $r('sys.symbol.play_fill'), tint: Theme.blue, run: () => {
+          this.runFibonacci();
+        } },
+      { title: '暂停模式 read()', subtitle: '不注册 data 事件，用 read() 主动拉取',
+        symbol: $r('sys.symbol.arrow_clockwise'), tint: Theme.teal, run: () => {
+          this.runPaused();
+        } },
+      { title: '中途 cancel()', subtitle: 'Fibonacci(100)，1 秒后取消',
+        symbol: $r('sys.symbol.xmark_circle'), tint: Theme.red, run: () => {
+          this.runCancel();
+        } },
+      { title: 'ListHistory', subtitle: 'limit=5，返回最近计算记录',
+        symbol: $r('sys.symbol.doc_text'), tint: Theme.purple, run: () => {
+          this.runHistory();
+        } }
+    ];
+  }
+
   build() {
     Column() {
-      DemoTopBar({ title: '003 服务端流' })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        DemoButton({ label: 'Fibonacci 事件序列', isEnabled: !this.busy, onTap: () => {
-          this.runFibonacci();
-        } })
-        DemoButton({ label: '暂停模式 read()', isEnabled: !this.busy, onTap: () => {
-          this.runPaused();
-        } })
-        DemoButton({ label: '中途 cancel()', isEnabled: !this.busy, onTap: () => {
-          this.runCancel();
-        } })
-        DemoButton({ label: 'ListHistory', isEnabled: !this.busy, onTap: () => {
-          this.runHistory();
-        } })
-        DemoButton({ label: '清空日志', isEnabled: true, onTap: () => {
+      DemoTestPage({
+        title: '服务端流',
+        subtitle: '003 · Server Streaming',
+        log: this.logText,
+        busy: this.busy,
+        onClear: () => {
           this.logText = this.buf.clear();
-        } })
+        }
+      }) {
+        DemoLargeTitle({
+          title: '服务端流',
+          desc: '观察 metadata → data × N → status → end 的事件顺序，并验证暂停读取与中途取消。'
+        })
+        DemoActionGroup({ header: '调用测试', items: this.actions(), isEnabled: !this.busy })
       }
-      .width('100%')
-      DemoLogView({ log: this.logText, busy: this.busy })
     }
-    .width('100%')
-    .height('100%')
-    .padding(16)
   }
 }

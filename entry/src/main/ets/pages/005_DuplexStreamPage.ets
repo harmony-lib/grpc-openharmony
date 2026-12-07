@@ -5,12 +5,13 @@
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoTopBar, DemoButton, DemoLogView } from '../components/DemoWidgets';
+import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import { Theme } from '../components/DemoTheme';
 
 @Entry
 @Component
 struct DuplexStreamPage {
-  @State logText: string = '点击按钮验证双向流 RPC';
+  @State logText: string = '';
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
@@ -142,28 +143,40 @@ struct DuplexStreamPage {
     call.end();
   }
 
+  private actions(): DemoAction[] {
+    return [
+      { title: 'Pipeline 定时发送', subtitle: 'TransformPipeline：每 300ms 发送一步，响应边发边收',
+        symbol: $r('sys.symbol.bolt_fill'), tint: Theme.blue, run: () => {
+          this.runPipeline();
+        } },
+      { title: 'ping-pong 交互', subtitle: 'RealtimeCalculate：收到响应后再发下一条',
+        symbol: $r('sys.symbol.arrow_2_circlepath'), tint: Theme.purple, run: () => {
+          this.runPingPong();
+        } },
+      { title: '连发 20 条', subtitle: '连续写入 20 条后 end()',
+        symbol: $r('sys.symbol.paperplane_fill'), tint: Theme.orange, run: () => {
+          this.runBurst();
+        } }
+    ];
+  }
+
   build() {
     Column() {
-      DemoTopBar({ title: '005 双向流' })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        DemoButton({ label: 'Pipeline 定时发送', isEnabled: !this.busy, onTap: () => {
-          this.runPipeline();
-        } })
-        DemoButton({ label: 'ping-pong 交互', isEnabled: !this.busy, onTap: () => {
-          this.runPingPong();
-        } })
-        DemoButton({ label: '连发 20 条', isEnabled: !this.busy, onTap: () => {
-          this.runBurst();
-        } })
-        DemoButton({ label: '清空日志', isEnabled: true, onTap: () => {
+      DemoTestPage({
+        title: '双向流',
+        subtitle: '005 · Bidirectional Streaming',
+        log: this.logText,
+        busy: this.busy,
+        onClear: () => {
           this.logText = this.buf.clear();
-        } })
+        }
+      }) {
+        DemoLargeTitle({
+          title: '双向流',
+          desc: '读写双向独立进行：定时发送、ping-pong 逐条交互、连续发送。'
+        })
+        DemoActionGroup({ header: '调用测试', items: this.actions(), isEnabled: !this.busy })
       }
-      .width('100%')
-      DemoLogView({ log: this.logText, busy: this.busy })
     }
-    .width('100%')
-    .height('100%')
-    .padding(16)
   }
 }

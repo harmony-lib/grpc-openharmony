@@ -6,12 +6,13 @@
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoTopBar, DemoButton, DemoLogView } from '../components/DemoWidgets';
+import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import { Theme } from '../components/DemoTheme';
 
 @Entry
 @Component
 struct ConcurrencyPage {
-  @State logText: string = '点击按钮验证并发调用';
+  @State logText: string = '';
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
@@ -184,31 +185,44 @@ struct ConcurrencyPage {
     d.write(new calculation.CalculateRequest({ expression: '2 * 3', request_id: 'm' }));
   }
 
+  private actions(): DemoAction[] {
+    return [
+      { title: '一元 ×10', subtitle: '同一 channel 上并发 10 个 Add 调用',
+        symbol: $r('sys.symbol.bolt_fill'), tint: Theme.blue, run: () => {
+          this.runUnaryBurst();
+        } },
+      { title: '服务端流 ×6', subtitle: '6 个 Fibonacci(10) 并发接收',
+        symbol: $r('sys.symbol.arrow_down_circle'), tint: Theme.teal, run: () => {
+          this.runStreamBurst();
+        } },
+      { title: '双向流 ×4', subtitle: '每个流 5 次 ping-pong',
+        symbol: $r('sys.symbol.arrow_2_circlepath'), tint: Theme.purple, run: () => {
+          this.runDuplexBurst();
+        } },
+      { title: '混合并发', subtitle: '一元 + 服务端流 + 双向流同时进行',
+        symbol: $r('sys.symbol.link'), tint: Theme.orange, run: () => {
+          this.runMixed();
+        } }
+    ];
+  }
+
   build() {
     Column() {
-      DemoTopBar({ title: '009 并发调用' })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        DemoButton({ label: '一元 ×10', isEnabled: !this.busy, onTap: () => {
-          this.runUnaryBurst();
-        } })
-        DemoButton({ label: '服务端流 ×6', isEnabled: !this.busy, onTap: () => {
-          this.runStreamBurst();
-        } })
-        DemoButton({ label: '双向流 ×4', isEnabled: !this.busy, onTap: () => {
-          this.runDuplexBurst();
-        } })
-        DemoButton({ label: '混合并发', isEnabled: !this.busy, onTap: () => {
-          this.runMixed();
-        } })
-        DemoButton({ label: '清空日志', isEnabled: true, onTap: () => {
+      DemoTestPage({
+        title: '并发调用',
+        subtitle: '009 · Concurrency',
+        log: this.logText,
+        busy: this.busy,
+        onClear: () => {
           this.logText = this.buf.clear();
-        } })
+        }
+      }) {
+        DemoLargeTitle({
+          title: '并发调用',
+          desc: '在同一 channel 上并发执行一元、服务端流与双向流调用，验证多路复用。'
+        })
+        DemoActionGroup({ header: '并发测试', items: this.actions(), isEnabled: !this.busy })
       }
-      .width('100%')
-      DemoLogView({ log: this.logText, busy: this.busy })
     }
-    .width('100%')
-    .height('100%')
-    .padding(16)
   }
 }

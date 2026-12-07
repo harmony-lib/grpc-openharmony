@@ -6,12 +6,13 @@
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoTopBar, DemoButton, DemoLogView } from '../components/DemoWidgets';
+import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import { Theme } from '../components/DemoTheme';
 
 @Entry
 @Component
 struct FourModesPage {
-  @State logText: string = '点击按钮，分别验证四种通信模式';
+  @State logText: string = '';
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
@@ -123,31 +124,44 @@ struct FourModesPage {
     call.end();
   }
 
+  private actions(): DemoAction[] {
+    return [
+      { title: '一元调用', subtitle: 'Add(10, 32)：请求 → 单条响应（回调）', symbol: $r('sys.symbol.play_fill'),
+        tint: Theme.blue, run: () => {
+          this.runUnary();
+        } },
+      { title: '服务端流', subtitle: 'Fibonacci(count=10)：一条请求 → 多条响应', symbol: $r('sys.symbol.arrow_down_circle'),
+        tint: Theme.teal, run: () => {
+          this.runServerStream();
+        } },
+      { title: '客户端流', subtitle: 'Sum(1..5)：多条请求 → 单条响应', symbol: $r('sys.symbol.arrow_up_circle'),
+        tint: Theme.orange, run: () => {
+          this.runClientStream();
+        } },
+      { title: '双向流', subtitle: 'RealtimeCalculate：边发边收', symbol: $r('sys.symbol.arrow_2_circlepath'),
+        tint: Theme.purple, run: () => {
+          this.runDuplex();
+        } }
+    ];
+  }
+
   build() {
     Column() {
-      DemoTopBar({ title: '001 四种通信模式' })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        DemoButton({ label: '一元 Add', isEnabled: !this.busy, onTap: () => {
-          this.runUnary();
-        } })
-        DemoButton({ label: '服务端流 Fibonacci', isEnabled: !this.busy, onTap: () => {
-          this.runServerStream();
-        } })
-        DemoButton({ label: '客户端流 Sum', isEnabled: !this.busy, onTap: () => {
-          this.runClientStream();
-        } })
-        DemoButton({ label: '双向流 Realtime', isEnabled: !this.busy, onTap: () => {
-          this.runDuplex();
-        } })
-        DemoButton({ label: '清空日志', isEnabled: true, onTap: () => {
+      DemoTestPage({
+        title: '四种通信模式',
+        subtitle: '001 · Unary / Server / Client / Bidi Streaming',
+        log: this.logText,
+        busy: this.busy,
+        onClear: () => {
           this.logText = this.buf.clear();
-        } })
+        }
+      }) {
+        DemoLargeTitle({
+          title: '四种通信模式',
+          desc: '一元、服务端流、客户端流、双向流各执行一次完整调用，均通过生成的 CalculationServiceClient 发起。'
+        })
+        DemoActionGroup({ header: '调用测试', items: this.actions(), isEnabled: !this.busy })
       }
-      .width('100%')
-      DemoLogView({ log: this.logText, busy: this.busy })
     }
-    .width('100%')
-    .height('100%')
-    .padding(16)
   }
 }

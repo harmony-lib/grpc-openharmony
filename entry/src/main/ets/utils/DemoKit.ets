@@ -1,7 +1,7 @@
 /**
  * DemoKit — 功能测试页公共工具。
  *
- *  - 服务器地址 / 传输方式（TCP 明文 | SSL/TLS）保存在 AppStorage，由首页统一设置；
+ *  - 服务器地址 / 传输方式（TCP 明文 | SSL/TLS）保存在 AppStorage，由各测试页导航栏的「设置」弹窗配置；
  *  - createClient() 按 grpc-node 风格创建生成的 CalculationServiceClient；
  *  - LogBuffer 为各页面提供带时间戳、自动截断的日志文本。
  */
@@ -12,7 +12,7 @@ import { GrpcTls } from './GrpcTls';
 import { resourceManager } from '@kit.LocalizationKit';
 import hilog from '@ohos.hilog';
 
-export const DEFAULT_SERVER_ADDR: string = '192.168.43.4:8088';
+export const DEFAULT_SERVER_ADDR: string = '192.168.137.1:8088';
 
 const STATUS_NAMES: string[] = [
   'OK', 'CANCELLED', 'UNKNOWN', 'INVALID_ARGUMENT', 'DEADLINE_EXCEEDED',
@@ -35,7 +35,7 @@ export class DemoKit {
     return DemoKit.useTls() ? 'SSL/TLS' : 'TCP 明文';
   }
 
-  /** grpc-node 风格：new XxxClient(address, credentials, options?)，按首页设置创建。 */
+  /** grpc-node 风格：new XxxClient(address, credentials, options?)，按当前设置创建。 */
   static createClient(rm: resourceManager.ResourceManager,
                       addr: string = DemoKit.serverAddr()): calculation.CalculationServiceClient {
     return DemoKit.createClientWith(rm, DemoKit.useTls(), addr);

@@ -6,12 +6,13 @@ import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 import { DemoKit, LogBuffer } from '../utils/DemoKit';
 import { GrpcTls } from '../utils/GrpcTls';
-import { DemoTopBar, DemoButton, DemoLogView } from '../components/DemoWidgets';
+import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import { Theme } from '../components/DemoTheme';
 
 @Entry
 @Component
 struct ChannelTlsPage {
-  @State logText: string = '点击按钮验证通道状态与 TLS';
+  @State logText: string = '';
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
@@ -122,34 +123,48 @@ struct ChannelTlsPage {
     });
   }
 
+  private actions(): DemoAction[] {
+    return [
+      { title: '连接状态轮询', subtitle: 'IDLE → CONNECTING → READY（每 200ms 读取一次）',
+        symbol: $r('sys.symbol.wifi'), tint: Theme.blue, run: () => {
+          this.runState();
+        } },
+      { title: 'waitForReady', subtitle: '等待通道就绪或 3 秒超时',
+        symbol: $r('sys.symbol.checkmark_circle'), tint: Theme.green, run: () => {
+          this.runWaitReady();
+        } },
+      { title: '强制 TCP 明文', subtitle: '忽略设置，以明文连接：服务端为 TLS 时握手失败',
+        symbol: $r('sys.symbol.arrow_clockwise'), tint: Theme.orange, run: () => {
+          this.runMismatch(false);
+        } },
+      { title: '强制 SSL/TLS', subtitle: '忽略设置，以 TLS 连接：服务端为明文时握手失败',
+        symbol: $r('sys.symbol.lock_fill'), tint: Theme.indigo, run: () => {
+          this.runMismatch(true);
+        } },
+      { title: '通道选项', subtitle: 'keepalive、user-agent、最大消息长度',
+        symbol: $r('sys.symbol.gearshape'), tint: Theme.purple, run: () => {
+          this.runOptions();
+        } }
+    ];
+  }
+
   build() {
     Column() {
-      DemoTopBar({ title: '008 通道状态与 TLS' })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        DemoButton({ label: '连接状态轮询', isEnabled: !this.busy, onTap: () => {
-          this.runState();
-        } })
-        DemoButton({ label: 'waitForReady', isEnabled: !this.busy, onTap: () => {
-          this.runWaitReady();
-        } })
-        DemoButton({ label: '强制 TCP 明文', isEnabled: !this.busy, onTap: () => {
-          this.runMismatch(false);
-        } })
-        DemoButton({ label: '强制 SSL/TLS', isEnabled: !this.busy, onTap: () => {
-          this.runMismatch(true);
-        } })
-        DemoButton({ label: '通道选项', isEnabled: !this.busy, onTap: () => {
-          this.runOptions();
-        } })
-        DemoButton({ label: '清空日志', isEnabled: true, onTap: () => {
+      DemoTestPage({
+        title: '通道状态与 TLS',
+        subtitle: '008 · Channel & Transport Security',
+        log: this.logText,
+        busy: this.busy,
+        onClear: () => {
           this.logText = this.buf.clear();
-        } })
+        }
+      }) {
+        DemoLargeTitle({
+          title: '通道状态与 TLS',
+          desc: '读取通道连接状态、waitForReady 等待就绪、TCP / TLS 握手匹配，以及自定义通道选项。'
+        })
+        DemoActionGroup({ header: '通道测试', items: this.actions(), isEnabled: !this.busy })
       }
-      .width('100%')
-      DemoLogView({ log: this.logText, busy: this.busy })
     }
-    .width('100%')
-    .height('100%')
-    .padding(16)
   }
 }

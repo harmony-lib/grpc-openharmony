@@ -6,13 +6,14 @@
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoTopBar, DemoButton, DemoLogView } from '../components/DemoWidgets';
+import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import { Theme } from '../components/DemoTheme';
 import buffer from '@ohos.buffer';
 
 @Entry
 @Component
 struct ErrorPage {
-  @State logText: string = '点击按钮验证各类错误状态';
+  @State logText: string = '';
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
@@ -135,34 +136,48 @@ struct ErrorPage {
       });
   }
 
+  private actions(): DemoAction[] {
+    return [
+      { title: 'INVALID_ARGUMENT', subtitle: 'Fibonacci(count=0)：服务端参数校验失败',
+        symbol: $r('sys.symbol.exclamationmark_circle_fill'), tint: Theme.orange, run: () => {
+          this.runInvalid();
+        } },
+      { title: '流中途出错', subtitle: 'TransformPipeline：第 2 步 sqrt(-1)',
+        symbol: $r('sys.symbol.xmark_circle'), tint: Theme.red, run: () => {
+          this.runMidStreamError();
+        } },
+      { title: '业务级错误', subtitle: '表达式 "abc"：RPC 状态 OK，但 success=false',
+        symbol: $r('sys.symbol.info_circle'), tint: Theme.purple, run: () => {
+          this.runAppError();
+        } },
+      { title: 'UNIMPLEMENTED', subtitle: '调用不存在的方法 /CalculationService/NotFound',
+        symbol: $r('sys.symbol.ellipsis_circle'), tint: Theme.indigo, run: () => {
+          this.runUnimplemented();
+        } },
+      { title: 'UNAVAILABLE', subtitle: '连接未监听的端口',
+        symbol: $r('sys.symbol.dot_radiowaves_left_and_right'), tint: Theme.teal, run: () => {
+          this.runUnavailable();
+        } }
+    ];
+  }
+
   build() {
     Column() {
-      DemoTopBar({ title: '006 错误与状态码' })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        DemoButton({ label: 'INVALID_ARGUMENT', isEnabled: !this.busy, onTap: () => {
-          this.runInvalid();
-        } })
-        DemoButton({ label: '流中途出错', isEnabled: !this.busy, onTap: () => {
-          this.runMidStreamError();
-        } })
-        DemoButton({ label: '业务级错误', isEnabled: !this.busy, onTap: () => {
-          this.runAppError();
-        } })
-        DemoButton({ label: 'UNIMPLEMENTED', isEnabled: !this.busy, onTap: () => {
-          this.runUnimplemented();
-        } })
-        DemoButton({ label: 'UNAVAILABLE', isEnabled: !this.busy, onTap: () => {
-          this.runUnavailable();
-        } })
-        DemoButton({ label: '清空日志', isEnabled: true, onTap: () => {
+      DemoTestPage({
+        title: '错误与状态码',
+        subtitle: '006 · Errors & Status Codes',
+        log: this.logText,
+        busy: this.busy,
+        onClear: () => {
           this.logText = this.buf.clear();
-        } })
+        }
+      }) {
+        DemoLargeTitle({
+          title: '错误与状态码',
+          desc: 'gRPC 状态码经 error 事件 / 回调返回（err.code、err.details），并区分“RPC 失败”与“RPC 成功但业务失败”。'
+        })
+        DemoActionGroup({ header: '错误场景', items: this.actions(), isEnabled: !this.busy })
       }
-      .width('100%')
-      DemoLogView({ log: this.logText, busy: this.busy })
     }
-    .width('100%')
-    .height('100%')
-    .padding(16)
   }
 }

@@ -6,12 +6,13 @@
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoTopBar, DemoButton, DemoLogView } from '../components/DemoWidgets';
+import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import { Theme } from '../components/DemoTheme';
 
 @Entry
 @Component
 struct UnaryComputePage {
-  @State logText: string = '点击按钮验证一元 RPC（可选 metadata）';
+  @State logText: string = '';
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
@@ -87,28 +88,39 @@ struct UnaryComputePage {
     });
   }
 
-  build() {
-    Column() {
-      DemoTopBar({ title: '002 一元计算与 Metadata' })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        DemoButton({ label: 'Add（带 metadata）', isEnabled: !this.busy, onTap: () => {
+  private actions(): DemoAction[] {
+    return [
+      { title: 'Add（带 metadata）', subtitle: '请求头 x-request-id，读取响应头 x-server-mode',
+        symbol: $r('sys.symbol.paperplane_fill'), tint: Theme.blue, run: () => {
           const c = this.start();
           this.runAdd(c, () => {
             this.done();
           });
-        } })
-        DemoButton({ label: '四个一元串行执行', isEnabled: !this.busy, onTap: () => {
+        } },
+      { title: '四个一元 RPC 串行执行', subtitle: 'Add → Subtract → Multiply → Divide(10, 4) → Divide(1, 0)',
+        symbol: $r('sys.symbol.list_bullet'), tint: Theme.green, run: () => {
           this.runAll();
-        } })
-        DemoButton({ label: '清空日志', isEnabled: true, onTap: () => {
+        } }
+    ];
+  }
+
+  build() {
+    Column() {
+      DemoTestPage({
+        title: '一元计算与 Metadata',
+        subtitle: '002 · Unary RPC & Metadata',
+        log: this.logText,
+        busy: this.busy,
+        onClear: () => {
           this.logText = this.buf.clear();
-        } })
+        }
+      }) {
+        DemoLargeTitle({
+          title: '一元计算与 Metadata',
+          desc: 'Add / Subtract / Multiply / Divide 四个一元 RPC，演示自定义请求 metadata 与读取响应 metadata（服务端头部）。'
+        })
+        DemoActionGroup({ header: '调用测试', items: this.actions(), isEnabled: !this.busy })
       }
-      .width('100%')
-      DemoLogView({ log: this.logText, busy: this.busy })
     }
-    .width('100%')
-    .height('100%')
-    .padding(16)
   }
 }

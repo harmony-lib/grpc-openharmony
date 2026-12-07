@@ -3,7 +3,7 @@
 OpenHarmony/HarmonyOS 上的 gRPC **客户端**库与演示工程。基于 gRPC C core（1.78.1 预编译静态库，含 BoringSSL），对外提供与 **grpc-node（@grpc/grpc-js）一致的客户端 API**，支持 **TCP 明文（h2c）** 与 **SSL/TLS**（真实证书校验）两种传输。
 
 - 库模块：`library`，包名 **`@ohos/grpc`**
-- 演示模块：`entry`（9 个功能测试页，首页统一设置服务器地址与传输方式）
+- 演示模块：`entry`（9 个功能测试页，iOS 风格分组列表导航；服务器地址与传输方式在各页右上角「设置」中配置）
 - 测试服务端：`grpc-server`（Go，实现全部 10 个 RPC，支持明文/TLS）
 
 ## 快速开始
@@ -41,7 +41,7 @@ devecocli build --build-mode release
 
 ### 3. 功能测试页
 
-首页设置服务器地址（`host:port`）、切换 TCP 明文 / SSL/TLS，并可直接做连接测试（`waitForReady`）。
+首页只列出 9 个测试页的入口（按“基础调用 / 异常处理 / 通道与并发”分组）。每个测试页的右上角有**设置**按钮，可在半模态弹窗中填写服务器地址（`host:port`）并切换 TCP 明文 / SSL/TLS，对所有测试页生效。页面结构为：导航栏 → 大标题与分组测试项（图标 + 标题 + 副标题）→ 固定在底部的控制台（按时间逐行显示，✓ 绿色、✗ 红色，可清空）。
 
 | 页面 | 验证内容 |
 | --- | --- |
@@ -172,7 +172,7 @@ library/                     # @ohos/grpc（HAR）
     thirdparty/grpc/         # grpc 1.78.1 预编译静态库（Git LFS）
 entry/                       # 演示 HAP
   src/main/ets/pages/        # Index + 001 ~ 009 功能测试页
-  src/main/ets/components/   # DemoWidgets（顶栏 / 按钮 / 日志区）
+  src/main/ets/components/   # DemoTheme（设计令牌）、DemoWidgets（页面骨架 / 导航栏 / 分组列表 / 控制台）
   src/main/ets/utils/        # DemoKit（客户端工厂、日志）、GrpcTls（TLS 凭据）
   src/main/ets/turbo-trans-protobuf-generated/  # proto + 生成代码
 grpc-server/                 # Go 测试服务端（10 RPC，明文/TLS）
