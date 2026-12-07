@@ -30,7 +30,6 @@ import { ServerSurfaceCall } from './server-call';
 import { ConnectivityState } from './connectivity-state';
 import { Call } from './call-interface';
 import { Deadline } from './deadline';
-import { Propagate } from './constants';
 import { NativeCall } from './native-call';
 
 /**
@@ -216,14 +215,6 @@ export class ChannelImplementation implements Channel {
   ): Call {
     if (this.handle === null) {
       throw new Error('Channel has been shut down');
-    }
-    // The same propagation checks as upstream's call stream constructor.
-    const flags = propagateFlags ?? Propagate.DEFAULTS;
-    if (flags & Propagate.CENSUS_STATS_CONTEXT) {
-      throw new Error('Propagating census stats is not supported yet');
-    }
-    if (flags & Propagate.CENSUS_TRACING_CONTEXT) {
-      throw new Error('Propagating census tracing is not supported yet');
     }
     // parentCall / propagateFlags: server-side calls are not supported on
     // OpenHarmony, so there is nothing to propagate from a parent call.
