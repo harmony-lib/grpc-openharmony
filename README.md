@@ -73,11 +73,11 @@ const tlsClient = new calculation.CalculationServiceClient(
   grpc.credentials.createSsl(serverCertPemBuffer),
   { 'grpc.ssl_target_name_override': 'localhost' });
 
-// 一元：生成的方法有 (request, callback) 和 (request, metadata, callback) 两种重载
+// 一元：第 2/3 个参数可以是 Metadata 与 CallOptions（均可省略）
 client.Add(new calculation.AddRequest({ num1: 10, num2: 32 }), (err, resp) => { /* err.code / err.details */ });
 const md = new grpc.Metadata();
 md.set('x-request-id', 'req-1');
-client.Subtract(new calculation.SubtractRequest({ num1: 42, num2: 7 }), md, (err, resp) => { /* ... */ });
+client.Subtract(new calculation.SubtractRequest({ num1: 42, num2: 7 }), md, { deadline: 2000 }, (err, resp) => { /* ... */ });
 
 // 服务端流（第二个参数可以是 CallOptions）
 const fib = client.Fibonacci(new calculation.FibonacciRequest({ count: 10 }), { deadline: 5000 });
@@ -105,12 +105,14 @@ client.close();
 
 | 模式 | 重载 |
 | --- | --- |
-| 一元 | `(request, callback)`、`(request, metadata, callback)` |
+| 一元 | `(request, callback)`、`(request, metadata, callback)`、`(request, options, callback)`、`(request, metadata, options, callback)` |
 | 服务端流 | `(request, options?)`、`(request, metadata, options?)` |
 | 客户端流 | `(callback)`、`(metadata, callback)`、`(options, callback)`、`(metadata, options, callback)` |
 | 双向流 | `(options?)`、`(metadata, options?)` |
 
-请求消息既可以是生成的消息类实例（如 `new calculation.AddRequest({ num1: 1 })`），也可以是对应接口的普通对象（如 `{ num1: 1 }`）。
+- 每个 RPC 同时以 proto 中的方法名和其小驼峰别名生成（与 grpc-node 一致，别名规则同 `lodash.camelcase`），例如 `Add` / `add`、`ListHistory` / `listHistory`；两者调用同一个方法。
+- 一个 proto 文件里可以定义多个 service，每个 service 生成各自的客户端类。
+- 请求消息既可以是生成的消息类实例（如 `new calculation.AddRequest({ num1: 1 })`），也可以是对应接口的普通对象（如 `{ num1: 1 }`）。
 
 提供的接口（上游客户端部分）：
 
@@ -131,7 +133,7 @@ client.close();
 - 读背压：只读/双向流按 Node.js `Readable` 语义工作——挂 `data` 监听进入流动模式；`read()` 为暂停模式；未消费的消息最多缓冲 16 条，随后停止从网络拉取。
 - `getAuthContext()`：所有调用对象均可取，TLS 通道上返回 `{ transportSecurityType: 'ssl' }`，最终状态到达后始终可用。
 - 通道选项：所有 `grpc.*` 前缀、值为字符串或整数的选项按名称透传给 C core（如 `grpc.max_receive_message_length`、`grpc.keepalive_time_ms`、`grpc.default_authority`），C core 忽略未知的名称；`grpc-node.*` 仅存在于上游纯 JS 实现，此处忽略。
-- deadline：通过 `CallOptions.deadline`（相对毫秒数或 `Date`）设置，流式方法的重载直接接收，如 `client.Fibonacci(req, { deadline: 1000 })`、`client.Sum(metadata, { deadline: 1000 }, callback)`。生成器为一元方法生成的重载不含 `options` 参数；一元调用需要 deadline 时，使用 `Client` 的底层接口 `client.makeUnaryRequest(path, serialize, deserialize, request, metadata, options, callback)`。
+- deadline：通过 `CallOptions.deadline`（相对毫秒数或 `Date`）设置，一元调用用第 3 个参数传入，流式方法的重载直接接收，如 `client.Subtract(req, metadata, { deadline: 1000 }, callback)`、`client.Fibonacci(req, { deadline: 1000 })`、`client.Sum(metadata, { deadline: 1000 }, callback)`。
 - `load` / `loadObject` 为抛错桩（与上游相同），消息代码在构建期生成并通过 `loadPackageDefinition` 加载。
 
 ## Protobuf 转换方案（turbo-trans-protobuf + gRPC 插件）

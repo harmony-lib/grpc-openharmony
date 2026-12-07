@@ -3519,7 +3519,7 @@ export namespace calculation {
 
   }
 
-  const serviceDef: ServiceDefinition = {
+    const _CalculationServiceServiceDef: ServiceDefinition = {
     Add: {
       path: '/calculation.CalculationService/Add',
       requestStream: false,
@@ -3621,7 +3621,7 @@ export namespace calculation {
     }
   };
 
-  const _CalculationServiceClientBase = grpc_1.makeGenericClientConstructor(serviceDef, 'CalculationService', undefined);
+  const _CalculationServiceClientBase = grpc_1.makeGenericClientConstructor(_CalculationServiceServiceDef, 'CalculationService', undefined);
 
   export class CalculationServiceClient extends _CalculationServiceClientBase {
     constructor(
@@ -3634,6 +3634,8 @@ export namespace calculation {
 
     Add(
       request: calculation.IAddRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
       callback: grpc_1.requestCallback<calculation.AddResponse>
     ): grpc_1.ClientUnaryCall;
     Add(
@@ -3643,14 +3645,26 @@ export namespace calculation {
     ): grpc_1.ClientUnaryCall;
     Add(
       request: calculation.IAddRequest,
-      metaOrCb: grpc_1.Metadata | grpc_1.requestCallback<calculation.AddResponse>,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    Add(
+      request: calculation.IAddRequest,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    Add(
+      request: calculation.IAddRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.AddResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.AddResponse>,
       callback?: grpc_1.requestCallback<calculation.AddResponse>
     ): grpc_1.ClientUnaryCall {
-      return super.Add(request, metaOrCb, callback);
+      return super.Add(request, metadata, options, callback);
     }
 
     Subtract(
       request: calculation.ISubtractRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
       callback: grpc_1.requestCallback<calculation.SubtractResponse>
     ): grpc_1.ClientUnaryCall;
     Subtract(
@@ -3660,14 +3674,26 @@ export namespace calculation {
     ): grpc_1.ClientUnaryCall;
     Subtract(
       request: calculation.ISubtractRequest,
-      metaOrCb: grpc_1.Metadata | grpc_1.requestCallback<calculation.SubtractResponse>,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.SubtractResponse>
+    ): grpc_1.ClientUnaryCall;
+    Subtract(
+      request: calculation.ISubtractRequest,
+      callback: grpc_1.requestCallback<calculation.SubtractResponse>
+    ): grpc_1.ClientUnaryCall;
+    Subtract(
+      request: calculation.ISubtractRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.SubtractResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.SubtractResponse>,
       callback?: grpc_1.requestCallback<calculation.SubtractResponse>
     ): grpc_1.ClientUnaryCall {
-      return super.Subtract(request, metaOrCb, callback);
+      return super.Subtract(request, metadata, options, callback);
     }
 
     Multiply(
       request: calculation.IMultiplyRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
       callback: grpc_1.requestCallback<calculation.MultiplyResponse>
     ): grpc_1.ClientUnaryCall;
     Multiply(
@@ -3677,14 +3703,26 @@ export namespace calculation {
     ): grpc_1.ClientUnaryCall;
     Multiply(
       request: calculation.IMultiplyRequest,
-      metaOrCb: grpc_1.Metadata | grpc_1.requestCallback<calculation.MultiplyResponse>,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.MultiplyResponse>
+    ): grpc_1.ClientUnaryCall;
+    Multiply(
+      request: calculation.IMultiplyRequest,
+      callback: grpc_1.requestCallback<calculation.MultiplyResponse>
+    ): grpc_1.ClientUnaryCall;
+    Multiply(
+      request: calculation.IMultiplyRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.MultiplyResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.MultiplyResponse>,
       callback?: grpc_1.requestCallback<calculation.MultiplyResponse>
     ): grpc_1.ClientUnaryCall {
-      return super.Multiply(request, metaOrCb, callback);
+      return super.Multiply(request, metadata, options, callback);
     }
 
     Divide(
       request: calculation.IDivideRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
       callback: grpc_1.requestCallback<calculation.DivideResponse>
     ): grpc_1.ClientUnaryCall;
     Divide(
@@ -3694,14 +3732,26 @@ export namespace calculation {
     ): grpc_1.ClientUnaryCall;
     Divide(
       request: calculation.IDivideRequest,
-      metaOrCb: grpc_1.Metadata | grpc_1.requestCallback<calculation.DivideResponse>,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.DivideResponse>
+    ): grpc_1.ClientUnaryCall;
+    Divide(
+      request: calculation.IDivideRequest,
+      callback: grpc_1.requestCallback<calculation.DivideResponse>
+    ): grpc_1.ClientUnaryCall;
+    Divide(
+      request: calculation.IDivideRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.DivideResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.DivideResponse>,
       callback?: grpc_1.requestCallback<calculation.DivideResponse>
     ): grpc_1.ClientUnaryCall {
-      return super.Divide(request, metaOrCb, callback);
+      return super.Divide(request, metadata, options, callback);
     }
 
     NotImplemented(
       request: calculation.IAddRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
       callback: grpc_1.requestCallback<calculation.AddResponse>
     ): grpc_1.ClientUnaryCall;
     NotImplemented(
@@ -3711,10 +3761,20 @@ export namespace calculation {
     ): grpc_1.ClientUnaryCall;
     NotImplemented(
       request: calculation.IAddRequest,
-      metaOrCb: grpc_1.Metadata | grpc_1.requestCallback<calculation.AddResponse>,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    NotImplemented(
+      request: calculation.IAddRequest,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    NotImplemented(
+      request: calculation.IAddRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.AddResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.AddResponse>,
       callback?: grpc_1.requestCallback<calculation.AddResponse>
     ): grpc_1.ClientUnaryCall {
-      return super.NotImplemented(request, metaOrCb, callback);
+      return super.NotImplemented(request, metadata, options, callback);
     }
 
     Fibonacci(
@@ -3821,6 +3881,261 @@ export namespace calculation {
       options?: grpc_1.CallOptions
     ): grpc_1.ClientDuplexStream<calculation.TransformStep, calculation.TransformResult>;
     TransformPipeline(
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientDuplexStream<calculation.TransformStep, calculation.TransformResult> {
+      return super.TransformPipeline(metadata, options);
+    }
+
+    add(
+      request: calculation.IAddRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    add(
+      request: calculation.IAddRequest,
+      metadata: grpc_1.Metadata,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    add(
+      request: calculation.IAddRequest,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    add(
+      request: calculation.IAddRequest,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    add(
+      request: calculation.IAddRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.AddResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.AddResponse>,
+      callback?: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall {
+      return super.Add(request, metadata, options, callback);
+    }
+
+    subtract(
+      request: calculation.ISubtractRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.SubtractResponse>
+    ): grpc_1.ClientUnaryCall;
+    subtract(
+      request: calculation.ISubtractRequest,
+      metadata: grpc_1.Metadata,
+      callback: grpc_1.requestCallback<calculation.SubtractResponse>
+    ): grpc_1.ClientUnaryCall;
+    subtract(
+      request: calculation.ISubtractRequest,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.SubtractResponse>
+    ): grpc_1.ClientUnaryCall;
+    subtract(
+      request: calculation.ISubtractRequest,
+      callback: grpc_1.requestCallback<calculation.SubtractResponse>
+    ): grpc_1.ClientUnaryCall;
+    subtract(
+      request: calculation.ISubtractRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.SubtractResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.SubtractResponse>,
+      callback?: grpc_1.requestCallback<calculation.SubtractResponse>
+    ): grpc_1.ClientUnaryCall {
+      return super.Subtract(request, metadata, options, callback);
+    }
+
+    multiply(
+      request: calculation.IMultiplyRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.MultiplyResponse>
+    ): grpc_1.ClientUnaryCall;
+    multiply(
+      request: calculation.IMultiplyRequest,
+      metadata: grpc_1.Metadata,
+      callback: grpc_1.requestCallback<calculation.MultiplyResponse>
+    ): grpc_1.ClientUnaryCall;
+    multiply(
+      request: calculation.IMultiplyRequest,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.MultiplyResponse>
+    ): grpc_1.ClientUnaryCall;
+    multiply(
+      request: calculation.IMultiplyRequest,
+      callback: grpc_1.requestCallback<calculation.MultiplyResponse>
+    ): grpc_1.ClientUnaryCall;
+    multiply(
+      request: calculation.IMultiplyRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.MultiplyResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.MultiplyResponse>,
+      callback?: grpc_1.requestCallback<calculation.MultiplyResponse>
+    ): grpc_1.ClientUnaryCall {
+      return super.Multiply(request, metadata, options, callback);
+    }
+
+    divide(
+      request: calculation.IDivideRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.DivideResponse>
+    ): grpc_1.ClientUnaryCall;
+    divide(
+      request: calculation.IDivideRequest,
+      metadata: grpc_1.Metadata,
+      callback: grpc_1.requestCallback<calculation.DivideResponse>
+    ): grpc_1.ClientUnaryCall;
+    divide(
+      request: calculation.IDivideRequest,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.DivideResponse>
+    ): grpc_1.ClientUnaryCall;
+    divide(
+      request: calculation.IDivideRequest,
+      callback: grpc_1.requestCallback<calculation.DivideResponse>
+    ): grpc_1.ClientUnaryCall;
+    divide(
+      request: calculation.IDivideRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.DivideResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.DivideResponse>,
+      callback?: grpc_1.requestCallback<calculation.DivideResponse>
+    ): grpc_1.ClientUnaryCall {
+      return super.Divide(request, metadata, options, callback);
+    }
+
+    notImplemented(
+      request: calculation.IAddRequest,
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    notImplemented(
+      request: calculation.IAddRequest,
+      metadata: grpc_1.Metadata,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    notImplemented(
+      request: calculation.IAddRequest,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    notImplemented(
+      request: calculation.IAddRequest,
+      callback: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall;
+    notImplemented(
+      request: calculation.IAddRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.AddResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.AddResponse>,
+      callback?: grpc_1.requestCallback<calculation.AddResponse>
+    ): grpc_1.ClientUnaryCall {
+      return super.NotImplemented(request, metadata, options, callback);
+    }
+
+    fibonacci(
+      request: calculation.IFibonacciRequest,
+      metadata: grpc_1.Metadata,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientReadableStream<calculation.NumberResponse>;
+    fibonacci(
+      request: calculation.IFibonacciRequest,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientReadableStream<calculation.NumberResponse>;
+    fibonacci(
+      request: calculation.IFibonacciRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientReadableStream<calculation.NumberResponse> {
+      return super.Fibonacci(request, metadata, options);
+    }
+
+    listHistory(
+      request: calculation.IListHistoryRequest,
+      metadata: grpc_1.Metadata,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientReadableStream<calculation.CalculationRecord>;
+    listHistory(
+      request: calculation.IListHistoryRequest,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientReadableStream<calculation.CalculationRecord>;
+    listHistory(
+      request: calculation.IListHistoryRequest,
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientReadableStream<calculation.CalculationRecord> {
+      return super.ListHistory(request, metadata, options);
+    }
+
+    sum(
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.SumResponse>
+    ): grpc_1.ClientWritableStream<calculation.NumberRequest>;
+    sum(
+      metadata: grpc_1.Metadata,
+      callback: grpc_1.requestCallback<calculation.SumResponse>
+    ): grpc_1.ClientWritableStream<calculation.NumberRequest>;
+    sum(
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.SumResponse>
+    ): grpc_1.ClientWritableStream<calculation.NumberRequest>;
+    sum(
+      callback: grpc_1.requestCallback<calculation.SumResponse>
+    ): grpc_1.ClientWritableStream<calculation.NumberRequest>;
+    sum(
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.SumResponse>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.SumResponse>,
+      callback?: grpc_1.requestCallback<calculation.SumResponse>
+    ): grpc_1.ClientWritableStream<calculation.NumberRequest> {
+      return super.Sum(metadata, options, callback);
+    }
+
+    batchCalculate(
+      metadata: grpc_1.Metadata,
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.BatchResult>
+    ): grpc_1.ClientWritableStream<calculation.BatchItem>;
+    batchCalculate(
+      metadata: grpc_1.Metadata,
+      callback: grpc_1.requestCallback<calculation.BatchResult>
+    ): grpc_1.ClientWritableStream<calculation.BatchItem>;
+    batchCalculate(
+      options: grpc_1.CallOptions,
+      callback: grpc_1.requestCallback<calculation.BatchResult>
+    ): grpc_1.ClientWritableStream<calculation.BatchItem>;
+    batchCalculate(
+      callback: grpc_1.requestCallback<calculation.BatchResult>
+    ): grpc_1.ClientWritableStream<calculation.BatchItem>;
+    batchCalculate(
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions | grpc_1.requestCallback<calculation.BatchResult>,
+      options?: grpc_1.CallOptions | grpc_1.requestCallback<calculation.BatchResult>,
+      callback?: grpc_1.requestCallback<calculation.BatchResult>
+    ): grpc_1.ClientWritableStream<calculation.BatchItem> {
+      return super.BatchCalculate(metadata, options, callback);
+    }
+
+    realtimeCalculate(
+      metadata: grpc_1.Metadata,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientDuplexStream<calculation.CalculateRequest, calculation.CalculateResponse>;
+    realtimeCalculate(
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientDuplexStream<calculation.CalculateRequest, calculation.CalculateResponse>;
+    realtimeCalculate(
+      metadata?: grpc_1.Metadata | grpc_1.CallOptions,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientDuplexStream<calculation.CalculateRequest, calculation.CalculateResponse> {
+      return super.RealtimeCalculate(metadata, options);
+    }
+
+    transformPipeline(
+      metadata: grpc_1.Metadata,
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientDuplexStream<calculation.TransformStep, calculation.TransformResult>;
+    transformPipeline(
+      options?: grpc_1.CallOptions
+    ): grpc_1.ClientDuplexStream<calculation.TransformStep, calculation.TransformResult>;
+    transformPipeline(
       metadata?: grpc_1.Metadata | grpc_1.CallOptions,
       options?: grpc_1.CallOptions
     ): grpc_1.ClientDuplexStream<calculation.TransformStep, calculation.TransformResult> {
