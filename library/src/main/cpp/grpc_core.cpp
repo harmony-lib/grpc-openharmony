@@ -341,7 +341,7 @@ bool Channel::WatchState(int lastState, int64_t timeoutMs, OpCallback cb) {
 std::shared_ptr<Call> Call::Create(std::shared_ptr<Channel> channel,
                                     const std::string& method, int64_t timeoutMs,
                                     const MetadataMap& initialMetadata,
-                                    bool waitForReady, const std::string& host,
+                                    const std::string& host,
                                     std::string* error) {
   if (!channel || channel->raw() == nullptr) {
     if (error) *error = "Channel has been shut down";
@@ -353,7 +353,7 @@ std::shared_ptr<Call> Call::Create(std::shared_ptr<Channel> channel,
   }
 
   std::shared_ptr<Call> call(new Call(std::move(channel)));
-  call->Construct(method, timeoutMs, initialMetadata, waitForReady, host, error);
+  call->Construct(method, timeoutMs, initialMetadata, host, error);
   if (!call->valid()) {
     return nullptr;
   }
@@ -368,8 +368,7 @@ Call::Call(std::shared_ptr<Channel> channel) : channel_(std::move(channel)) {
 }
 
 void Call::Construct(const std::string& method, int64_t timeoutMs,
-                     const MetadataMap& initialMetadata, bool waitForReady,
-                     const std::string& host, std::string* error) {
+                     const MetadataMap& initialMetadata, const std::string& host, std::string* error) {
   gpr_timespec deadline;
   if (timeoutMs > 0) {
     deadline = gpr_time_add(gpr_now(GPR_CLOCK_REALTIME),
@@ -411,7 +410,7 @@ void Call::Construct(const std::string& method, int64_t timeoutMs,
   grpc_op ops[2];
   memset(ops, 0, sizeof(ops));
   ops[0].op = GRPC_OP_SEND_INITIAL_METADATA;
-  ops[0].flags = waitForReady ? GRPC_INITIAL_METADATA_WAIT_FOR_READY : 0;
+  ops[0].flags = 0;
   ops[0].data.send_initial_metadata.count = sendInitialMd_.count;
   ops[0].data.send_initial_metadata.metadata = sendInitialMd_.metadata;
   ops[1].op = GRPC_OP_RECV_INITIAL_METADATA;

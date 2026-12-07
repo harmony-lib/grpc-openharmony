@@ -99,6 +99,11 @@ export function deadlineToString(deadline: Deadline): string {
  * @param endDate
  * @returns
  */
-export function formatDateDifference(startDate: Date, endDate: Date): string {
-  return ((endDate.getTime() - startDate.getTime()) / 1000).toFixed(3) + 's';
+export function formatDateDifference(
+  startDate: Date | number,
+  endDate: Date | number
+): string {
+  const start = startDate instanceof Date ? startDate.getTime() : startDate;
+  const end = endDate instanceof Date ? endDate.getTime() : endDate;
+  return ((end - start) / 1000).toFixed(3) + 's';
 }

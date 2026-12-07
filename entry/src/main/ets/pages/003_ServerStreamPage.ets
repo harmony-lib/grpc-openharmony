@@ -16,7 +16,7 @@ struct ServerStreamPage {
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
-  private pending: grpc.SurfaceCall | null = null;
+  private pending: grpc.Call | null = null;
   private pulling: boolean = false;
 
   private log(line: string): void {

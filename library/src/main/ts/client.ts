@@ -69,25 +69,6 @@ export interface UnaryCallback<ResponseType> {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export interface CallOptions {
   deadline?: Deadline;
-  /** grpc-node per-call deadline: relative timeout in milliseconds. */
-  'grpc.timeout_ms'?: number;
-  /** grpc-node per-call deadline: absolute point in time. */
-  'grpc.deadline'?: Deadline;
-  /**
-   * Accepted for interface parity with upstream. The gRPC C core multiplexes
-   * all calls over a connection natively.
-   */
-  fdReuse?: boolean;
-  /**
-   * Accepted for interface parity with upstream. Large messages are handled
-   * natively (see grpc.max_receive_message_length).
-   */
-  recvLargeDataFlags?: number;
-  /**
-   * If true, the call waits for the channel to be ready instead of failing
-   * fast with UNAVAILABLE. Also settable via Metadata options.
-   */
-  waitForReady?: boolean;
   host?: string;
   parent?:
     | ServerUnaryCall<any, any>
@@ -221,22 +202,6 @@ export class Client {
     setTimeout(checkState, 0);
   }
 
-  /** Merges waitForReady / deadline options carried by Metadata into the call options. */
-  private finalizeCallOptions(
-    metadata: Metadata,
-    options: CallOptions
-  ): CallOptions {
-    const mdOptions = metadata.getOptions();
-    let merged: CallOptions = options;
-    if (mdOptions.waitForReady && !options.waitForReady) {
-      merged = Object.assign({}, merged, { waitForReady: true });
-    }
-    if (mdOptions.deadline !== undefined && options.deadline === undefined) {
-      merged = Object.assign({}, merged, { deadline: mdOptions.deadline });
-    }
-    return merged;
-  }
-
   private checkOptionalUnaryResponseArguments<ResponseType>(
     arg1: Metadata | CallOptions | UnaryCallback<ResponseType>,
     arg2?: CallOptions | UnaryCallback<ResponseType>,
@@ -329,10 +294,7 @@ export class Client {
       call: new ClientUnaryCallImpl(),
       channel: this[CHANNEL_SYMBOL],
       methodDefinition: methodDefinition,
-      callOptions: this.finalizeCallOptions(
-        checkedArguments.metadata,
-        checkedArguments.options
-      ),
+      callOptions: checkedArguments.options,
       callback: checkedArguments.callback,
     };
     if (this[CALL_INVOCATION_TRANSFORMER_SYMBOL]) {
@@ -407,7 +369,7 @@ export class Client {
         emitter.emit('status', status);
       },
     });
-    call.sendMessage(callProperties.argument, {});
+    call.sendMessage(argument);
     call.halfClose();
     return emitter;
   }
@@ -467,10 +429,7 @@ export class Client {
       call: new ClientWritableStreamImpl<RequestType>(serialize),
       channel: this[CHANNEL_SYMBOL],
       methodDefinition: methodDefinition,
-      callOptions: this.finalizeCallOptions(
-        checkedArguments.metadata,
-        checkedArguments.options
-      ),
+      callOptions: checkedArguments.options,
       callback: checkedArguments.callback,
     };
     if (this[CALL_INVOCATION_TRANSFORMER_SYMBOL]) {
@@ -609,10 +568,7 @@ export class Client {
       call: new ClientReadableStreamImpl<ResponseType>(deserialize),
       channel: this[CHANNEL_SYMBOL],
       methodDefinition: methodDefinition,
-      callOptions: this.finalizeCallOptions(
-        checkedArguments.metadata,
-        checkedArguments.options
-      ),
+      callOptions: checkedArguments.options,
     };
     if (this[CALL_INVOCATION_TRANSFORMER_SYMBOL]) {
       callProperties = this[CALL_INVOCATION_TRANSFORMER_SYMBOL]!(
@@ -663,7 +619,7 @@ export class Client {
         stream.emit('status', status);
       },
     });
-    call.sendMessage(callProperties.argument, {});
+    call.sendMessage(argument);
     call.halfClose();
     return stream;
   }
@@ -702,10 +658,7 @@ export class Client {
       call: new ClientDuplexStreamImpl<RequestType, ResponseType>(serialize, deserialize),
       channel: this[CHANNEL_SYMBOL],
       methodDefinition: methodDefinition,
-      callOptions: this.finalizeCallOptions(
-        checkedArguments.metadata,
-        checkedArguments.options
-      ),
+      callOptions: checkedArguments.options,
     };
     if (this[CALL_INVOCATION_TRANSFORMER_SYMBOL]) {
       callProperties = this[CALL_INVOCATION_TRANSFORMER_SYMBOL]!(

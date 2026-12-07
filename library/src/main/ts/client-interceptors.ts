@@ -200,7 +200,7 @@ export interface InterceptingCallInterface {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sendMessageWithContext(context: MessageContext, message: any): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  sendMessage(message: any, context: MessageContext): void;
+  sendMessage(message: any): void;
   startRead(): void;
   halfClose(): void;
 }
@@ -333,8 +333,8 @@ export class InterceptingCall implements InterceptingCallInterface {
     });
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  sendMessage(message: any, context: MessageContext): void {
-    this.sendMessageWithContext(context, message);
+  sendMessage(message: any): void {
+    this.sendMessageWithContext({}, message);
   }
   startRead(): void {
     this.nextCall.startRead();
@@ -351,30 +351,17 @@ export class InterceptingCall implements InterceptingCallInterface {
 }
 
 function getCall(channel: Channel, path: string, options: CallOptions): Call {
-  let deadline: Deadline = options.deadline ?? Infinity;
-  // grpc-node per-call channel options (the generated unary overloads only
-  // expose metadata, so a deadline can also be passed through metadata options
-  // or CallOptions in these two forms).
-  const timeoutMs = options['grpc.timeout_ms'];
-  if (typeof timeoutMs === 'number' && timeoutMs >= 0) {
-    deadline = timeoutMs;
-  }
-  const absolute = options['grpc.deadline'];
-  if (typeof absolute === 'number' || absolute instanceof Date) {
-    deadline = absolute;
-  }
+  const deadline: Deadline = options.deadline ?? Infinity;
   const host = options.host;
   const parent = options.parent ?? null;
   const propagateFlags = options.propagate_flags;
   const credentials = options.credentials;
-  const waitForReady = options.waitForReady ?? false;
   const call = channel.createCall(
     path,
     deadline,
     host,
     parent,
-    propagateFlags,
-    waitForReady
+    propagateFlags
   );
   if (credentials) {
     call.setCredentials(credentials);
@@ -417,8 +404,8 @@ class BaseInterceptingCall implements InterceptingCallInterface {
     this.call.sendMessageWithContext(context, serialized);
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  sendMessage(message: any, context: MessageContext): void {
-    this.sendMessageWithContext(context, message);
+  sendMessage(message: any): void {
+    this.sendMessageWithContext({}, message);
   }
   start(
     metadata: Metadata,

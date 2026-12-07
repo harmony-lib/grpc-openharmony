@@ -19,19 +19,19 @@ export class GrpcTls {
   /** 证书 SAN 中的主机名；服务端 IP 可变，用它覆盖校验主机名。 */
   static readonly TARGET_NAME_OVERRIDE: string = 'localhost';
 
-  private static cachedPem: string = '';
+  private static cachedCert: buffer.Buffer | null = null;
 
-  /** 读取并缓存演示服务端证书（PEM 文本）。 */
-  static getServerPem(rm: resourceManager.ResourceManager): string {
-    if (GrpcTls.cachedPem.length === 0) {
+  /** 读取并缓存演示服务端证书（PEM，Buffer 形式，与 grpc-node 的 createSsl 入参一致）。 */
+  static getServerCert(rm: resourceManager.ResourceManager): buffer.Buffer {
+    if (GrpcTls.cachedCert === null) {
       const bytes: Uint8Array = rm.getRawFileContentSync(CERT_FILE);
-      GrpcTls.cachedPem = buffer.from(bytes.buffer as ArrayBuffer).toString('utf8');
+      GrpcTls.cachedCert = buffer.from(bytes.buffer as ArrayBuffer);
     }
-    return GrpcTls.cachedPem;
+    return GrpcTls.cachedCert;
   }
 
   /** 创建信任演示服务端证书的 TLS 凭据。 */
   static createSsl(rm: resourceManager.ResourceManager): grpc.ChannelCredentials {
-    return grpc.credentials.createSsl(GrpcTls.getServerPem(rm));
+    return grpc.credentials.createSsl(GrpcTls.getServerCert(rm));
   }
 }

@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2024 Shenzhen Kaihong Digital Industry Development Co., Ltd.
+ * Copyright 2024 gRPC authors.
+ *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -11,6 +12,7 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
  */
 
 import {
@@ -23,10 +25,12 @@ import {
 import { CallCredentials } from './call-credentials';
 import { ChannelCredentials } from './channel-credentials';
 import { ChannelOptions } from './channel-options';
+import { ChannelRef, registerChannelz, unregisterChannelzRef } from './channelz';
 import { ServerSurfaceCall } from './server-call';
 import { ConnectivityState } from './connectivity-state';
 import { Call } from './call-interface';
-import { Deadline, getRelativeTimeout } from './deadline';
+import { Deadline } from './deadline';
+import { Propagate } from './constants';
 import { NativeCall } from './native-call';
 
 /**
@@ -73,55 +77,38 @@ export interface Channel {
    * @param parentCall A server call to propagate some information from
    * @param propagateFlags A bitwise combination of elements of grpc.propagate
    *     that indicates what information to propagate from parentCall.
-   * @param waitForReady If true, the call waits for the channel to be ready
-   *     instead of failing fast with UNAVAILABLE.
    */
   createCall(
     method: string,
     deadline: Deadline,
     host: string | null | undefined,
     parentCall: ServerSurfaceCall | null,
-    propagateFlags: number | null | undefined,
-    waitForReady?: boolean
+    propagateFlags: number | null | undefined
   ): Call;
-
-  /**
-   * Returns the channel options used when creating this channel.
-   */
-  getOptions(): ChannelOptions;
+  getChannelzRef(): ChannelRef;
 }
 
 export class ChannelImplementation implements Channel {
   private readonly target: string;
   private readonly options: ChannelOptions;
   private readonly credentials: ChannelCredentials;
+  private readonly channelzRef: ChannelRef;
   private handle: number | null = null;
-  private closed = false;
 
   constructor(
     target: string,
     credentials: ChannelCredentials,
     options: ChannelOptions
   ) {
-    this.options = Object.assign({}, options);
     if (typeof target !== 'string') {
       throw new TypeError('Channel target must be a string');
-    }
-    if (target.trim() === '') {
-      throw new TypeError(
-        "Channel target must be a non-empty string, e.g. 'host:port'"
-      );
     }
     if (!(credentials instanceof ChannelCredentials)) {
       throw new TypeError(
         'Channel credentials must be a ChannelCredentials object'
       );
     }
-    if (options) {
-      if (typeof options !== 'object') {
-        throw new TypeError('Channel options must be an object');
-      }
-    }
+    this.options = Object.assign({}, options);
     this.target = target;
     this.credentials = credentials;
 
@@ -152,16 +139,14 @@ export class ChannelImplementation implements Channel {
     nativeOptions.argKeys = argKeys;
     nativeOptions.argValues = argValues;
     this.handle = channelCreate(target, nativeOptions);
+    this.channelzRef = registerChannelz(target);
   }
 
   close() {
-    if (this.closed) {
-      return;
-    }
-    this.closed = true;
     if (this.handle !== null) {
       channelDestroy(this.handle);
       this.handle = null;
+      unregisterChannelzRef(this.channelzRef);
     }
   }
 
@@ -171,7 +156,7 @@ export class ChannelImplementation implements Channel {
 
   getConnectivityState(tryToConnect: boolean) {
     if (this.handle === null) {
-      throw new Error('Channel has been closed');
+      return ConnectivityState.SHUTDOWN;
     }
     return channelGetState(this.handle, tryToConnect) as ConnectivityState;
   }
@@ -182,7 +167,7 @@ export class ChannelImplementation implements Channel {
     callback: (error?: Error) => void
   ): void {
     if (this.handle === null) {
-      throw new Error('Channel has been closed');
+      throw new Error('Channel has been shut down');
     }
     const deadlineMs =
       deadline instanceof Date ? deadline.getTime() : deadline;
@@ -208,8 +193,8 @@ export class ChannelImplementation implements Channel {
     }
     watch.then(
       (state: number) => {
-        if (this.closed) {
-          callback(new Error('Channel has been closed'));
+        if (this.handle === null) {
+          callback(new Error('Channel has been shut down'));
         } else if (state === currentState) {
           callback(new Error('Deadline passed without connectivity state change'));
         } else {
@@ -227,38 +212,22 @@ export class ChannelImplementation implements Channel {
     deadline: Deadline,
     host: string | null | undefined,
     parentCall: ServerSurfaceCall | null,
-    propagateFlags: number | null | undefined,
-    waitForReady?: boolean
+    propagateFlags: number | null | undefined
   ): Call {
-    if (typeof method !== 'string') {
-      throw new TypeError('Channel#createCall: method must be a string');
-    }
-    if (!(typeof deadline === 'number' || deadline instanceof Date)) {
-      throw new TypeError(
-        'Channel#createCall: deadline must be a number or Date'
-      );
-    }
-    if (
-      (parentCall !== null && parentCall !== undefined) !==
-      (propagateFlags !== null && propagateFlags !== undefined)
-    ) {
-      throw new TypeError(
-        'Channel#createCall: parentCall and propagateFlags must both be specified or both be null'
-      );
-    }
     if (this.handle === null) {
-      throw new Error('Channel has been closed');
+      throw new Error('Channel has been shut down');
+    }
+    // The same propagation checks as upstream's call stream constructor.
+    const flags = propagateFlags ?? Propagate.DEFAULTS;
+    if (flags & Propagate.CENSUS_STATS_CONTEXT) {
+      throw new Error('Propagating census stats is not supported yet');
+    }
+    if (flags & Propagate.CENSUS_TRACING_CONTEXT) {
+      throw new Error('Propagating census tracing is not supported yet');
     }
     // parentCall / propagateFlags: server-side calls are not supported on
-    // OpenHarmony, so there is nothing to propagate.
-    const call = new NativeCall(
-      this.handle,
-      this.target,
-      method,
-      deadline,
-      host,
-      waitForReady ?? false
-    );
+    // OpenHarmony, so there is nothing to propagate from a parent call.
+    const call = new NativeCall(this.handle, this.target, method, deadline, host);
     // Call credentials composed into the channel credentials apply to every
     // call made on the channel (upstream applies them in the call stream
     // constructor).
@@ -269,7 +238,7 @@ export class ChannelImplementation implements Channel {
     return call;
   }
 
-  getOptions(): ChannelOptions {
-    return this.options;
+  getChannelzRef(): ChannelRef {
+    return this.channelzRef;
   }
 }

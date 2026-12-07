@@ -34,6 +34,8 @@ import { Metadata } from './metadata';
 import { getErrorMessage } from './error';
 import { restrictControlPlaneStatusCode } from './control-plane-status';
 import { computeServiceUrl } from './uri-parser';
+import { getNextCallNumber } from './call-number';
+import { metadataToNativeEntries, metadataFromNativeEntries } from './native-metadata';
 import { Buffer, bufferToUint8Array, uint8ArrayToArrayBuffer } from './wrapper/buffer';
 
 /**
@@ -58,7 +60,7 @@ function toStatusObject(status: NativeStatus): StatusObject {
   return {
     code: status.code as Status,
     details: status.details,
-    metadata: Metadata.fromNativeEntries(status.metadata),
+    metadata: metadataFromNativeEntries(status.metadata),
   };
 }
 
@@ -90,7 +92,7 @@ export class NativeCall implements Call {
   private readonly method: string;
   private readonly deadline: Deadline;
   private readonly host: string | null;
-  private readonly waitForReady: boolean;
+  private readonly callNumber: number;
   private authContext: AuthContext | null = null;
 
   // Lifecycle
@@ -119,13 +121,12 @@ export class NativeCall implements Call {
     private peer: string,
     method: string,
     deadline: Deadline,
-    host: string | null | undefined,
-    waitForReady: boolean
+    host: string | null | undefined
   ) {
+    this.callNumber = getNextCallNumber();
     this.method = method;
     this.deadline = deadline;
     this.host = host ?? null;
-    this.waitForReady = waitForReady;
   }
 
   setCredentials(credentials: CallCredentials): void {
@@ -134,6 +135,10 @@ export class NativeCall implements Call {
 
   getPeer(): string {
     return this.peer;
+  }
+
+  getCallNumber(): number {
+    return this.callNumber;
   }
 
   getAuthContext(): AuthContext | null {
@@ -200,7 +205,7 @@ export class NativeCall implements Call {
       this.failBeforeStart(Status.DEADLINE_EXCEEDED, 'Deadline exceeded');
       return;
     }
-    const entries = finalMetadata.toNativeEntries();
+    const entries = metadataToNativeEntries(finalMetadata);
     let handle: number;
     try {
       handle = callCreate(
@@ -209,7 +214,6 @@ export class NativeCall implements Call {
         relative === Infinity ? 0 : relative,
         entries.keys,
         entries.values,
-        this.waitForReady,
         this.host ?? undefined
       );
     } catch (e) {
@@ -241,7 +245,7 @@ export class NativeCall implements Call {
           return;
         }
         this.headersDelivered = true;
-        this.listener?.onReceiveMetadata(Metadata.fromNativeEntries(headers));
+        this.listener?.onReceiveMetadata(metadataFromNativeEntries(headers));
         this.flushHeldMessage();
       },
       () => {

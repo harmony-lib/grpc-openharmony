@@ -662,11 +662,11 @@ napi_value ChannelDestroy(napi_env env, napi_callback_info info) {
 // ── Call APIs ───────────────────────────────────────────────────────────────
 
 // grpcCallCreate(channelHandle, method, timeoutMs, metadataKeys, metadataValues,
-//                waitForReady?, host?)
+//                host?)
 napi_value CallCreate(napi_env env, napi_callback_info info) {
   return Guard(env, [&]() -> napi_value {
-    size_t argc = 7;
-    napi_value args[7] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    size_t argc = 6;
+    napi_value args[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     if (argc < 5) {
       napi_throw_type_error(env, nullptr,
@@ -689,14 +689,13 @@ napi_value CallCreate(napi_env env, napi_callback_info info) {
       napi_throw_type_error(env, nullptr, ("grpcCallCreate: " + error).c_str());
       return nullptr;
     }
-    const bool waitForReady = argc >= 6 ? GetBool(env, args[5], false) : false;
     std::string host;
-    if (argc >= 7 && TypeOf(env, args[6]) == napi_string) {
-      host = GetString(env, args[6]);
+    if (argc >= 6 && TypeOf(env, args[5]) == napi_string) {
+      host = GetString(env, args[5]);
     }
     std::string createError;
     auto call = Call::Create(std::move(channel), GetString(env, args[1]),
-                             timeoutMs, md, waitForReady, host, &createError);
+                             timeoutMs, md, host, &createError);
     if (!call) {
       napi_throw_error(env, nullptr, ("grpcCallCreate: " + createError).c_str());
       return nullptr;

@@ -34,6 +34,7 @@ export interface ChannelOptions {
   'grpc.max_send_message_length'?: number;
   'grpc.max_receive_message_length'?: number;
   'grpc.enable_http_proxy'?: number;
+  'grpc.http_proxy'?: string;
   /* http_connect_target and http_connect_creds are used for passing data
    * around internally, and should not be documented as public-facing options
    */
@@ -54,6 +55,8 @@ export interface ChannelOptions {
   'grpc.max_connection_age_grace_ms'?: number;
   'grpc.max_connection_idle_ms'?: number;
   'grpc-node.max_session_memory'?: number;
+  'grpc-node.flow_control_window'?: number;
+  'grpc.server_call_metric_recording'?: number;
   'grpc.service_config_disable_resolution'?: number;
   'grpc.client_idle_timeout_ms'?: number;
   /**
@@ -94,6 +97,8 @@ export const recognizedOptions = {
   'grpc.max_connection_age_ms': true,
   'grpc.max_connection_age_grace_ms': true,
   'grpc-node.max_session_memory': true,
+  'grpc-node.flow_control_window': true,
+  'grpc.server_call_metric_recording': true,
   'grpc.service_config_disable_resolution': true,
   'grpc.client_idle_timeout_ms': true,
   'grpc-node.tls_enable_trace': true,

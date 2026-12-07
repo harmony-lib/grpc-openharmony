@@ -111,7 +111,7 @@ struct ChannelTlsPage {
       DemoKit.useTls() ? GrpcTls.createSsl(rm) : grpc.credentials.createInsecure(), opts);
     const c = this.client;
     this.log('【通道选项】keepalive=5s, user-agent=grpc-ohos-demo/2.0, max_message=4MB');
-    const keys = Object.keys(c.getChannel().getOptions());
+    const keys = Object.keys(opts);
     this.log(`  生效选项: ${keys.join(', ')}`);
     c.Add(new calculation.AddRequest({ num1: 20, num2: 22 }), (err: grpc.ServiceError | null) => {
       if (err) {

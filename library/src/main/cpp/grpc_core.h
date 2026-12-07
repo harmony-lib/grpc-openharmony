@@ -175,8 +175,8 @@ class Call : public std::enable_shared_from_this<Call> {
   static std::shared_ptr<Call> Create(std::shared_ptr<Channel> channel,
                                       const std::string& method, int64_t timeoutMs,
                                       const MetadataMap& metadata,
-                                      bool waitForReady, const std::string& host,
-                                      std::string* error);
+                                       const std::string& host,
+                                       std::string* error);
   ~Call();
 
   bool StartRecvHeaders(OpCallback cb);                  // result.metadata
@@ -196,8 +196,7 @@ class Call : public std::enable_shared_from_this<Call> {
 
   explicit Call(std::shared_ptr<Channel> channel);
   void Construct(const std::string& method, int64_t timeoutMs,
-                 const MetadataMap& initialMetadata, bool waitForReady,
-                 const std::string& host, std::string* error);
+                 const MetadataMap& initialMetadata, const std::string& host, std::string* error);
   bool valid() const { return call_ != nullptr; }
   bool StartBatch(grpc_op* ops, size_t n, PendingOp* op);
   bool FailInline(PendingOp* op, int code, const std::string& details);

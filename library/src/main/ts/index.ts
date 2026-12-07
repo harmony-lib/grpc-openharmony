@@ -16,10 +16,9 @@
 /**
  * Public surface of @ohos/grpc: the client-side API of upstream
  * @grpc/grpc-js (@grpc/grpc-node). Message code and service clients are
- * generated at build time (@hadss/turbo-trans-protobuf + gRPC plugin).
- *
- * Not provided (no use on a pure client): Server, server credentials,
- * interceptors for servers, channelz / admin services, `load` / `loadObject`.
+ * generated with @hadss/turbo-trans-protobuf (gRPC plugin) and loaded with
+ * `loadPackageDefinition`; `load` / `loadObject` are throwing stubs, as
+ * upstream.
  */
 
 import {
@@ -28,7 +27,6 @@ import {
   ClientUnaryCall,
   ClientWritableStream,
   ServiceError,
-  SurfaceCall,
 } from './call';
 import { CallCredentials, OAuth2Client } from './call-credentials';
 import { StatusObject } from './call-interface';
@@ -47,43 +45,33 @@ import {
 import { LogVerbosity, Status, Propagate } from './constants';
 import * as logging from './logging';
 import {
+  UntypedHandleCall,
+  UntypedServiceImplementation,
+} from './server-call';
+import {
   Deserialize,
   loadPackageDefinition,
   makeClientConstructor,
   MethodDefinition,
   Serialize,
+  ServerMethodDefinition,
   ServiceDefinition,
-  GrpcObject,
-  ServiceClientConstructor,
-  ProtobufTypeDefinition,
 } from './make-client';
 import { Metadata, MetadataOptions, MetadataValue } from './metadata';
+import { StatusBuilder } from './status-builder';
 import {
+  handleBidiStreamingCall,
+  handleServerStreamingCall,
+  handleClientStreamingCall,
+  handleUnaryCall,
+  sendUnaryData,
   ServerUnaryCall,
   ServerReadableStream,
   ServerWritableStream,
   ServerDuplexStream,
   ServerErrorResponse,
-  sendUnaryData,
 } from './server-call';
 import { Deadline } from './deadline';
-import {
-  Requester,
-  ListenerBuilder,
-  RequesterBuilder,
-  Interceptor,
-  InterceptorOptions,
-  InterceptorProvider,
-  InterceptingCall,
-  InterceptorConfigurationError,
-  NextCall,
-} from './client-interceptors';
-import { Listener, InterceptingListener } from './call-interface';
-import { AuthContext } from './auth-context';
-import {
-  ServerMethodDefinition,
-} from './make-client';
-import { UntypedServiceImplementation } from './server-call';
 
 /**** Client Credentials ****/
 
@@ -187,7 +175,6 @@ export {
   ClientReadableStream,
   ClientWritableStream,
   ClientDuplexStream,
-  SurfaceCall,
   CallOptions,
   MethodDefinition,
   StatusObject,
@@ -198,10 +185,19 @@ export {
   ServerDuplexStream,
   ServerErrorResponse,
   ServerMethodDefinition,
-  UntypedServiceImplementation,
-  AuthContext,
   ServiceDefinition,
+  UntypedHandleCall,
+  UntypedServiceImplementation,
   VerifyOptions,
+};
+
+/**** Server ****/
+
+export {
+  handleBidiStreamingCall,
+  handleServerStreamingCall,
+  handleUnaryCall,
+  handleClientStreamingCall,
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -212,7 +208,23 @@ export type Call =
   | ClientDuplexStream<any, any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/**** Logging ****/
+/**** Unimplemented function stubs ****/
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export const loadObject = (value: any, options: any): never => {
+  throw new Error(
+    'Not available in this library. Use @grpc/proto-loader and loadPackageDefinition instead'
+  );
+};
+
+export const load = (filename: any, format: any, options: any): never => {
+  throw new Error(
+    'Not available in this library. Use @grpc/proto-loader and loadPackageDefinition instead'
+  );
+};
+
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 export const setLogger = (logger: Partial<logging.Console>): void => {
   logging.setLogger(logger);
@@ -222,11 +234,15 @@ export const setLogVerbosity = (verbosity: LogVerbosity): void => {
   logging.setLoggerVerbosity(verbosity);
 };
 
-/**** Interceptors ****/
+export const getClientChannel = (client: Client) => {
+  return Client.prototype.getChannel.call(client);
+};
+
+export { StatusBuilder };
+
+export { Listener, InterceptingListener } from './call-interface';
 
 export {
-  Listener,
-  InterceptingListener,
   Requester,
   ListenerBuilder,
   RequesterBuilder,
@@ -236,18 +252,22 @@ export {
   InterceptingCall,
   InterceptorConfigurationError,
   NextCall,
-};
-
-/**** Service definition types ****/
+} from './client-interceptors';
 
 export {
   GrpcObject,
   ServiceClientConstructor,
   ProtobufTypeDefinition,
-};
+} from './make-client';
 
 export { ChannelOptions } from './channel-options';
 
-export const getClientChannel = (client: Client) => {
-  return Client.prototype.getChannel.call(client);
-};
+export {
+  ServiceConfig,
+  LoadBalancingConfig,
+  MethodConfig,
+  RetryPolicy,
+} from './service-config';
+
+import * as experimental from './experimental';
+export { experimental };

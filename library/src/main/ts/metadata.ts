@@ -16,22 +16,12 @@
 import { log } from './logging';
 import { LogVerbosity } from './constants';
 import { getErrorMessage } from './error';
-import { Buffer, bufferToUint8Array, uint8ArrayToArrayBuffer } from './wrapper/buffer';
+import { Buffer } from './wrapper/buffer';
 import buffer from '@ohos.buffer';
-import { Deadline } from './deadline';
 
 /**
- * Metadata in the form used by the native bridge: one element per entry, so
- * repeated keys are preserved. Values of `-bin` keys are raw bytes.
- */
-export interface NativeMetadataEntries {
-  keys: string[];
-  values: Array<string | Uint8Array>;
-}
-
-/**
- * Local HTTP/2 header type definitions (previously imported from the
- * ets/http2 layer, which has been removed in 2.x).
+ * Local HTTP/2 header type definitions (Node's `http2.OutgoingHttpHeaders` /
+ * `IncomingHttpHeaders` shapes; OpenHarmony has no `http2` module).
  */
 export type OutgoingHttpHeader = number | string | string[];
 
@@ -43,7 +33,7 @@ export interface IncomingHttpHeaders {
   [header: string]: string | string[] | undefined;
 }
 
-const LEGAL_KEY_REGEX = /^[0-9a-z_.-]+$/;
+const LEGAL_KEY_REGEX = /^[:0-9a-z_.-]+$/;
 const LEGAL_NON_BINARY_VALUE_REGEX = /^[ -~]*$/;
 
 function isLegalKey(key: string): boolean {
@@ -102,8 +92,6 @@ export interface MetadataOptions {
   cacheableRequest?: boolean;
   /* Signal that the initial metadata should be corked. Defaults to false. */
   corked?: boolean;
-  /* Deadline for the call (relative ms or absolute Date), as in grpc-node. */
-  deadline?: Deadline;
 }
 
 /**
@@ -112,6 +100,7 @@ export interface MetadataOptions {
 export class Metadata {
   protected internalRepr: MetadataObject = new Map<string, MetadataValue[]>();
   private options: MetadataOptions;
+  private opaqueData: Map<string, unknown> | undefined = undefined;
 
   constructor(options: MetadataOptions = {}) {
     this.options = options;
@@ -247,60 +236,41 @@ export class Metadata {
     for (const [key, values] of this.internalRepr) {
       // We assume that the user's interaction with this object is limited to
       // through its public API (i.e. keys and values are already validated).
-      result[key] = values.map(bufToString) as string[];
+      if (key.startsWith(':')) {
+        continue;
+      }
+      if (values.length === 1) {
+        result[key] = bufToString(values[0]);
+      } else {
+        result[key] = values.map(bufToString);
+      }
     }
 
     return result;
   }
 
   /**
-   * @internal The form in which metadata crosses the native bridge: two
-   * parallel arrays with one element per entry (repeated keys preserved).
-   * `-bin` values are raw bytes, so no base64 encoding is needed.
+   * Attach additional data of any type to the metadata object, which will not
+   * be included when sending headers. The data can later be retrieved with
+   * `getOpaque`. Keys with the prefix `grpc` are reserved for use by this
+   * library.
+   * @param key
+   * @param value
    */
-  toNativeEntries(): NativeMetadataEntries {
-    const keys: string[] = [];
-    const values: Array<string | Uint8Array> = [];
-    for (const [key, vals] of this.internalRepr) {
-      for (const value of vals) {
-        keys.push(key);
-        let entry: string | Uint8Array;
-        if (buffer.isBuffer(value)) {
-          const bytes = bufferToUint8Array(value as Buffer);
-          entry = bytes as Uint8Array;
-        } else {
-          entry = value as string;
-        }
-        values.push(entry);
-      }
+  setOpaque(key: string, value: unknown) {
+    if (!this.opaqueData) {
+      this.opaqueData = new Map();
     }
-    return { keys, values };
+    this.opaqueData.set(key, value);
   }
 
   /**
-   * @internal Builds a Metadata object from the native bridge form (see
-   * toNativeEntries()).
+   * Retrieve data previously added with `setOpaque`.
+   * @param key
+   * @returns
    */
-  static fromNativeEntries(entries: NativeMetadataEntries): Metadata {
-    const result = new Metadata();
-    const count = Math.min(entries.keys.length, entries.values.length);
-    for (let i = 0; i < count; i++) {
-      const key = entries.keys[i];
-      const value = entries.values[i];
-      try {
-        if (typeof value === 'string') {
-          result.add(key, value);
-        } else {
-          result.add(key, buffer.from(uint8ArrayToArrayBuffer(value)));
-        }
-      } catch (error) {
-        const message = `Failed to add metadata entry ${key}. ${getErrorMessage(
-          error
-        )}. For more information see https://github.com/grpc/grpc-node/issues/1173`;
-        log(LogVerbosity.ERROR, message);
-      }
-    }
-    return result;
+  getOpaque(key: string) {
+    return this.opaqueData?.get(key);
   }
 
   /**

@@ -1,6 +1,6 @@
 /**
  * 007 超时与取消：deadline（DEADLINE_EXCEEDED）、客户端 cancel（CANCELLED）、
- * waitForReady 把 UNAVAILABLE 变为等待。
+ * 服务不可达时的 UNAVAILABLE。
  */
 
 import { grpc } from '@ohos/grpc';
@@ -93,17 +93,13 @@ struct DeadlineCancelPage {
     call.cancel();
   }
 
-  // 4. waitForReady：端口未监听时，不立即 UNAVAILABLE，而是等到 deadline
-  private runWaitForReady(): void {
+  // 4. 服务不可达：端口未监听时快速失败 UNAVAILABLE（不等待通道就绪）
+  private runUnavailable(): void {
     const addr = DemoKit.withPort(DemoKit.serverAddr(), 1);
     const c = this.start(addr);
     const t0 = Date.now();
-    this.log(`【Add】${addr} waitForReady + deadline 2000ms（经 Metadata options）`);
-    // grpc-node 写法：metadata.getOptions().waitForReady = true
-    const md = new grpc.Metadata();
-    md.getOptions().waitForReady = true;
-    md.getOptions().deadline = 2000;
-    c.Add(new calculation.AddRequest({ num1: 1, num2: 2 }), md,
+    this.log(`【Add】${addr}（端口未监听）`);
+    c.Add(new calculation.AddRequest({ num1: 1, num2: 2 }),
       (err: grpc.ServiceError | null) => {
         this.log(`  回调: ${DemoKit.errText(err!)}，耗时 ${Date.now() - t0} ms`);
         this.done();
@@ -124,9 +120,9 @@ struct DeadlineCancelPage {
         symbol: $r('sys.symbol.bolt_fill'), tint: Theme.purple, run: () => {
           this.runUnaryCancel();
         } },
-      { title: 'waitForReady', subtitle: '端口未监听时等待至 deadline，而非立即 UNAVAILABLE',
+      { title: '服务不可达', subtitle: '端口未监听 → 快速失败 UNAVAILABLE',
         symbol: $r('sys.symbol.timer'), tint: Theme.blue, run: () => {
-          this.runWaitForReady();
+          this.runUnavailable();
         } }
     ];
   }
@@ -144,7 +140,7 @@ struct DeadlineCancelPage {
       }) {
         DemoLargeTitle({
           title: '超时与取消',
-          desc: 'deadline 到期返回 DEADLINE_EXCEEDED，cancel() 返回 CANCELLED；waitForReady 让调用等待通道就绪。'
+          desc: 'deadline 到期返回 DEADLINE_EXCEEDED，cancel() 返回 CANCELLED；服务不可达返回 UNAVAILABLE。'
         })
         DemoActionGroup({ header: '调用测试', items: this.actions(), isEnabled: !this.busy })
       }

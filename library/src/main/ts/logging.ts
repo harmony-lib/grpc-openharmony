@@ -19,7 +19,12 @@ import hilog from '@ohos.hilog';
 const HILOG_DOMAIN = 0x8691;
 const HILOG_TAG = 'ohos_grpc';
 
-/** Minimal console-like logger interface (upstream parity). */
+const CLIENT_VERSION = '2.0.0';
+
+/**
+ * Console-like logger interface (the shape of the subset of the global
+ * `Console` that upstream's `setLogger` accepts).
+ */
 export interface Console {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   error: (message?: any, ...optionalParams: any[]) => void;
@@ -104,10 +109,13 @@ export const log = (severity: LogVerbosity, ...args: any[]): void => {
 };
 
 /**
- * Tracers are enabled programmatically via registerTracer / setLoggerVerbosity.
- * (The 1.x GRPC_TRACE environment variables are not available on OpenHarmony.)
+ * Tracers are enabled programmatically via registerTracer, in place of the
+ * GRPC_NODE_TRACE / GRPC_TRACE environment variables upstream (environment
+ * variables are not available to OpenHarmony applications). 'all' enables
+ * every tracer, as upstream.
  */
 const enabledTracers = new Set<string>();
+const allEnabled = 'all';
 
 export function registerTracer(tracer: string): void {
   enabledTracers.add(tracer);
@@ -119,10 +127,21 @@ export function trace(
   text: string
 ): void {
   if (isTracerEnabled(tracer)) {
-    log(severity, tracer + ' - ' + text);
+    log(
+      severity,
+      new Date().toISOString() +
+        ' | v' +
+        CLIENT_VERSION +
+        ' | ' +
+        tracer +
+        ' | ' +
+        text
+    );
   }
 }
 
 export function isTracerEnabled(tracer: string): boolean {
-  return enabledTracers.has('all') || enabledTracers.has(tracer);
+  return (
+    enabledTracers.has(allEnabled) || enabledTracers.has(tracer)
+  );
 }

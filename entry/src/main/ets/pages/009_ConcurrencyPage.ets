@@ -16,7 +16,7 @@ struct ConcurrencyPage {
   @State busy: boolean = false;
   private buf: LogBuffer = new LogBuffer();
   private client: calculation.CalculationServiceClient | null = null;
-  private calls: grpc.SurfaceCall[] = [];
+  private calls: grpc.Call[] = [];
 
   private log(line: string): void {
     this.logText = this.buf.push(line);

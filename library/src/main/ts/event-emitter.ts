@@ -31,7 +31,40 @@ interface ListenerEntry {
   once: boolean;
 }
 
-export class EventEmitter {
+/**
+ * The EventEmitter members shared by call objects (Node.js EventEmitter
+ * parity on OpenHarmony), with the usual string-event signatures; the
+ * typed event overloads are added by the call / stream types.
+ */
+export interface EventEmitterMethods {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  on(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  addListener(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  once(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  prependListener(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  prependOnceListener(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  removeListener(event: string | symbol, listener: (...args: any[]) => void): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  off(event: string | symbol, listener: (...args: any[]) => void): this;
+  removeAllListeners(event?: string | symbol): this;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  listeners(event: string | symbol): ((...args: any[]) => void)[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  rawListeners(event: string | symbol): ((...args: any[]) => void)[];
+  listenerCount(event: string | symbol): number;
+  eventNames(): Array<string | symbol>;
+  setMaxListeners(n: number): this;
+  getMaxListeners(): number;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  emit(event: string | symbol, ...args: any[]): boolean;
+}
+
+export class EventEmitter implements EventEmitterMethods {
   private events: Map<string | symbol, ListenerEntry[]> = new Map();
   private maxListeners = 10;
 

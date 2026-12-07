@@ -13,24 +13,25 @@
  * limitations under the License.
  */
 
-import { fileIo as fs } from '@kit.CoreFileKit';
 import buffer from '@ohos.buffer';
 import { CallCredentials } from './call-credentials';
 import { Buffer } from './wrapper/buffer';
 
 /**
  * A callback that will receive the expected hostname and presented peer
- * certificate as parameters.
+ * certificate as parameters. The callback should return an error to
+ * indicate that the presented certificate is considered invalid and
+ * otherwise returned undefined.
  *
  * NOTE: not supported by the gRPC C core transport on OpenHarmony. Passing
- * this option throws at channel creation time.
+ * this option throws when the credentials are created.
  */
 export type CheckServerIdentityCallback = (
   hostname: string,
   cert: PeerCertificate
 ) => Error | undefined;
 
-/** Minimal peer certificate description (type parity with upstream). */
+/** Peer certificate description (stands in for Node's `tls.PeerCertificate`). */
 export interface PeerCertificate {
   subject?: Record<string, string>;
   issuer?: Record<string, string>;
@@ -60,7 +61,11 @@ export interface VerifyOptions {
   rejectUnauthorized?: boolean;
 }
 
-/** A tls.createSecureContext()-like object (PEM strings or Buffers). */
+/**
+ * TLS context material, in the place of the `tls.createSecureContext()`
+ * result upstream (OpenHarmony has no `tls` module). `ca`, `key` and `cert`
+ * are PEM strings or Buffers, as in Node's `SecureContextOptions`.
+ */
 export interface SecureContext {
   ca?: string | Buffer | (string | Buffer)[];
   key?: string | Buffer;
@@ -69,71 +74,49 @@ export interface SecureContext {
   [key: string]: any;
 }
 
-/** PEM material extracted from credentials, consumed by the native layer. */
-export interface NativeCredentialOptions {
+/** @internal PEM material extracted from credentials, consumed by the native layer. */
+interface NativeCredentialOptions {
   secure: boolean;
   pemRootCerts: string;
   pemPrivateKey: string;
   pemCertChain: string;
 }
 
-function bufferToString(value: string | Buffer): string {
-  if (typeof value === 'string') {
-    return value;
+function verifyIsBufferOrNull(obj: Buffer | null | undefined, friendlyName: string): void {
+  if (obj && !buffer.isBuffer(obj)) {
+    throw new TypeError(`${friendlyName}, if provided, must be a Buffer.`);
   }
-  return value.toString('utf8');
 }
 
-/**
- * Accepts PEM content (string/Buffer) or a file path. A string that does not
- * look like PEM is treated as a path and read synchronously.
- */
-function readPem(value: string | Buffer | null | undefined, friendlyName: string): string {
+/** PEM text of a Buffer (null/undefined = no material). */
+function pemOf(value: Buffer | null | undefined): string {
   if (value === null || value === undefined) {
     return '';
   }
-  const text = bufferToString(value);
-  if (text.indexOf('-----BEGIN') >= 0) {
-    return text;
-  }
-  // Treat as a file path. PEM is ASCII, so decoding the bytes as UTF-8 text
-  // (in one go) preserves the content exactly.
-  try {
-    const file = fs.openSync(text, fs.OpenMode.READ_ONLY);
-    try {
-      const stat = fs.statSync(text);
-      const buf = new ArrayBuffer(stat.size);
-      fs.readSync(file.fd, buf);
-      return buffer.from(buf).toString('utf8');
-    } finally {
-      fs.closeSync(file);
-    }
-  } catch (e) {
-    throw new Error(
-      `Failed to read ${friendlyName}: not valid PEM content and not a readable file path (${text})`
-    );
-  }
+  return buffer.isBuffer(value) ? value.toString('utf8') : String(value);
 }
 
-function joinPem(values: (string | Buffer)[] | string | Buffer | undefined): string {
-  if (values === undefined || values === null) {
+function joinPem(
+  values: (string | Buffer)[] | string | Buffer | undefined
+): string {
+  if (values === undefined) {
     return '';
   }
   if (Array.isArray(values)) {
-    return values.map(v => readPem(v, 'certificate')).join('\n');
+    return values.map(v => pemOf(v as Buffer)).join('\n');
   }
-  return readPem(values, 'certificate');
+  return typeof values === 'string' ? values : pemOf(values);
 }
 
 function validateVerifyOptions(verifyOptions?: VerifyOptions): void {
   if (verifyOptions?.checkServerIdentity) {
     throw new Error(
-      'checkServerIdentity is not supported by @ohos/grpc 2.x (gRPC C core transport)'
+      'checkServerIdentity is not supported by @ohos/grpc (gRPC C core transport)'
     );
   }
   if (verifyOptions?.rejectUnauthorized === false) {
     throw new Error(
-      'rejectUnauthorized: false is not supported by @ohos/grpc 2.x; the gRPC C core always verifies the server certificate'
+      'rejectUnauthorized: false is not supported by @ohos/grpc; the gRPC C core always verifies the server certificate'
     );
   }
 }
@@ -144,7 +127,7 @@ function validateVerifyOptions(verifyOptions?: VerifyOptions): void {
  * over a channel initialized with an instance of this class.
  */
 export abstract class ChannelCredentials {
-  protected callCredentials: CallCredentials;
+  protected callCredentials: CallCredentials = CallCredentials.createEmpty();
 
   protected constructor(callCredentials?: CallCredentials) {
     this.callCredentials = callCredentials || CallCredentials.createEmpty();
@@ -152,8 +135,12 @@ export abstract class ChannelCredentials {
   /**
    * Returns a copy of this object with the included set of per-call credentials
    * expanded to include callCredentials.
+   * @param callCredentials A CallCredentials object to associate with this
+   * instance.
    */
-  abstract compose(callCredentials: CallCredentials): ChannelCredentials;
+  compose(callCredentials: CallCredentials): ChannelCredentials {
+    return new ComposedChannelCredentialsImpl(this, callCredentials);
+  }
 
   /** Gets the set of per-call credentials associated with this instance. */
   _getCallCredentials(): CallCredentials {
@@ -163,30 +150,37 @@ export abstract class ChannelCredentials {
   /** PEM material for the native channel (null for insecure channels). */
   abstract _getNativeOptions(): NativeCredentialOptions;
 
-  /** Indicates whether this credentials object creates a secure channel. */
+  /**
+   * Indicates whether this credentials object creates a secure channel.
+   */
   abstract _isSecure(): boolean;
 
-  /** Check whether two channel credentials objects are equal. */
+  /**
+   * Check whether two channel credentials objects are equal. Two secure
+   * credentials are equal if they were constructed with the same parameters.
+   * @param other The other ChannelCredentials Object
+   */
   abstract _equals(other: ChannelCredentials): boolean;
 
   /**
    * Return a new ChannelCredentials instance with a given set of credentials.
    * The resulting instance can be used to construct a Channel that communicates
-   * over TLS.
-   *
-   * Each PEM argument accepts PEM content (string/Buffer) or a file path.
-   *
+   * over TLS. With no `rootCerts`, the root certificates of the system
+   * store are used.
    * @param rootCerts The root certificate data.
    * @param privateKey The client certificate private key, if available.
    * @param certChain The client certificate key chain, if available.
    * @param verifyOptions Additional options to modify certificate verification
    */
   static createSsl(
-    rootCerts?: string | Buffer | null,
-    privateKey?: string | Buffer | null,
-    certChain?: string | Buffer | null,
+    rootCerts?: Buffer | null,
+    privateKey?: Buffer | null,
+    certChain?: Buffer | null,
     verifyOptions?: VerifyOptions
   ): ChannelCredentials {
+    verifyIsBufferOrNull(rootCerts, 'Root certificate');
+    verifyIsBufferOrNull(privateKey, 'Private key');
+    verifyIsBufferOrNull(certChain, 'Certificate chain');
     if (privateKey && !certChain) {
       throw new Error(
         'Private key must be given with accompanying certificate chain'
@@ -199,16 +193,20 @@ export abstract class ChannelCredentials {
     }
     validateVerifyOptions(verifyOptions);
     return new SecureChannelCredentialsImpl(
-      readPem(rootCerts, 'root certificates'),
-      readPem(privateKey, 'private key'),
-      readPem(certChain, 'certificate chain'),
+      pemOf(rootCerts),
+      pemOf(privateKey),
+      pemOf(certChain),
       verifyOptions ?? {}
     );
   }
 
   /**
    * Return a new ChannelCredentials instance with credentials created using
-   * the provided secureContext ({ca, key, cert} PEM strings or Buffers).
+   * the provided secureContext (`{ca, key, cert}` PEM strings or Buffers, see
+   * SecureContext). gRPC will not override anything in the provided
+   * secureContext.
+   * @param secureContext The TLS context material.
+   * @param verifyOptions Additional options to modify certificate verification
    */
   static createFromSecureContext(
     secureContext: SecureContext,
@@ -217,8 +215,8 @@ export abstract class ChannelCredentials {
     validateVerifyOptions(verifyOptions);
     return new SecureChannelCredentialsImpl(
       joinPem(secureContext.ca),
-      readPem(secureContext.key, 'private key'),
-      readPem(secureContext.cert, 'certificate chain'),
+      joinPem(secureContext.key),
+      joinPem(secureContext.cert),
       verifyOptions ?? {}
     );
   }
@@ -254,7 +252,7 @@ class InsecureChannelCredentialsImpl extends ChannelCredentials {
   }
 }
 
-export class SecureChannelCredentialsImpl extends ChannelCredentials {
+class SecureChannelCredentialsImpl extends ChannelCredentials {
   constructor(
     private pemRootCerts: string,
     private pemPrivateKey: string,

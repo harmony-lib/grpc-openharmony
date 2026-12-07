@@ -41,7 +41,7 @@ const SECTIONS: PageSection[] = [
     items: [
       { index: '006', title: '错误与状态码', desc: 'INVALID_ARGUMENT / UNIMPLEMENTED / UNAVAILABLE',
         url: 'pages/006_ErrorPage', tint: Theme.orange },
-      { index: '007', title: '超时与取消', desc: 'deadline、cancel()、waitForReady',
+      { index: '007', title: '超时与取消', desc: 'deadline、cancel()、UNAVAILABLE',
         url: 'pages/007_DeadlineCancelPage', tint: Theme.red }
     ]
   },

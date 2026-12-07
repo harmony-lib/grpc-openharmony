@@ -89,7 +89,6 @@ export const grpcCallCreate: (
   timeoutMs: number,
   metadataKeys: string[],
   metadataValues: Array<string | Uint8Array>,
-  waitForReady?: boolean,
   host?: string
 ) => number;
 

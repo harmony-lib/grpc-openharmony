@@ -51,8 +51,8 @@ devecocli build --build-mode release
 | 004 客户端流 | `write()` 回调、`finish` 事件、`BatchCalculate`、空流、发送中取消 |
 | 005 双向流 | 边发边收、定时发送、ping-pong 逐条交互 |
 | 006 错误与状态码 | `INVALID_ARGUMENT`、流中途出错、业务级错误、`UNIMPLEMENTED`、`UNAVAILABLE` |
-| 007 超时与取消 | deadline（`DEADLINE_EXCEEDED`）、`cancel()`（`CANCELLED`）、`waitForReady` |
-| 008 通道状态与 TLS | 连接状态轮询、`waitForReady`、TCP/TLS 握手不匹配、通道选项 |
+| 007 超时与取消 | deadline（`DEADLINE_EXCEEDED`）、`cancel()`（`CANCELLED`）、服务不可达（`UNAVAILABLE`） |
+| 008 通道状态与 TLS | 连接状态轮询、`waitForReady()`、TCP/TLS 握手不匹配、通道选项 |
 | 009 并发调用 | 同一 channel 上并发一元 / 服务端流 / 双向流 |
 
 SSL 模式要求服务端以 `go run . -tls` 启动。
@@ -67,18 +67,17 @@ import { calculation } from '../turbo-trans-protobuf-generated/calculation';
 const client = new calculation.CalculationServiceClient(
   '192.168.43.4:8088', grpc.credentials.createInsecure());
 
-// SSL/TLS（自签服务端：证书 PEM 作为根证书 + 主机名覆盖）
+// SSL/TLS（自签服务端：证书 PEM 以 Buffer 作为根证书 + 主机名覆盖）
 const tlsClient = new calculation.CalculationServiceClient(
   '192.168.43.4:8088',
-  grpc.credentials.createSsl(serverCertPem),
+  grpc.credentials.createSsl(serverCertPemBuffer),
   { 'grpc.ssl_target_name_override': 'localhost' });
 
-// 一元（回调风格，可带 Metadata；deadline 通过 Metadata options 设置）
+// 一元（回调风格；第 2/3 个参数为 Metadata 与 CallOptions，与 grpc-node 相同）
 client.Add({ num1: 10, num2: 32 }, (err, resp) => { /* err.code / err.details */ });
 const md = new grpc.Metadata();
 md.set('x-request-id', 'req-1');
-md.getOptions().deadline = 2000;
-client.Subtract({ num1: 42, num2: 7 }, md, (err, resp) => { /* ... */ });
+client.Subtract({ num1: 42, num2: 7 }, md, { deadline: 2000 }, (err, resp) => { /* ... */ });
 
 // 服务端流（流式方法可直接传 CallOptions）
 const fib = client.Fibonacci({ count: 10 }, { deadline: 5000 });
@@ -108,20 +107,21 @@ client.close();
 - `Client`、`makeGenericClientConstructor`（`makeClientConstructor`）、`loadPackageDefinition`、`closeClient`、`waitForClientReady`、`getClientChannel`
 - `Metadata`、`status`、`connectivityState`、`logVerbosity`、`propagate`、`compressionAlgorithms`
 - 客户端拦截器：`Interceptor`、`InterceptorProvider`、`ListenerBuilder`、`RequesterBuilder`、`InterceptingCall` 等
+- `StatusBuilder`、`load` / `loadObject`（与上游一致，调用即抛错）、`experimental`（`trace` / `log` / `CallStream` / `StatusOr`）
 - `setLogger` / `setLogVerbosity`
-- 类型：`ChannelOptions`、`CallOptions`、`ServiceDefinition`、`MethodDefinition`、`ServiceError`、`StatusObject`、`ClientUnaryCall` / `ClientReadableStream` / `ClientWritableStream` / `ClientDuplexStream` 等
+- 类型：`ChannelOptions`、`CallOptions`、`ServiceDefinition`、`MethodDefinition`、`ServiceError`、`StatusObject`、`ClientUnaryCall` / `ClientReadableStream` / `ClientWritableStream` / `ClientDuplexStream`、服务端调用类型（`ServerUnaryCall`、`sendUnaryData`、`handleUnaryCall` 等）、`ServiceConfig` / `MethodConfig` / `RetryPolicy` 等
 
 语义要点：
 
-- `createInsecure()` 为 h2c 明文；`createSsl(rootCerts, privateKey?, certChain?, verifyOptions?)` 参数可为 PEM 内容或文件路径。
+- `createInsecure()` 为 h2c 明文；`createSsl(rootCerts?, privateKey?, certChain?, verifyOptions?)` 参数为 PEM 内容的 `Buffer`（`@ohos.buffer`），`rootCerts` 省略时使用系统根证书。
 - C core 始终校验服务端证书；自签服务端需把其证书 PEM 作为根证书，并用 `grpc.ssl_target_name_override` 固定校验主机名。`rejectUnauthorized:false` 与 `checkServerIdentity` 不支持（传入会抛错）。
 - 错误携带真实 gRPC 状态码（`ServiceError.code / details / metadata`）。
 - 流事件：`metadata` / `data` / `status` / `error` / `end`；可写流另有 `finish`（半关闭完成且全部写入已刷新后触发）与 `drain`（写入排队超过 16 条时 `write()` 返回 `false`，队列清空后触发），与 Node.js 流语义一致。
 - 读背压：只读/双向流按 Node.js `Readable` 语义工作——挂 `data` 监听进入流动模式；`read()` 为暂停模式；未消费的消息最多缓冲 16 条，随后停止从网络拉取。
 - `getAuthContext()`：所有调用对象均可取，TLS 通道上返回 `{ transportSecurityType: 'ssl' }`，最终状态到达后始终可用。
 - 通道选项：所有 `grpc.*` 前缀、值为字符串或整数的选项按名称透传给 C core（如 `grpc.max_receive_message_length`、`grpc.keepalive_time_ms`、`grpc.default_authority`），C core 忽略未知的名称；`grpc-node.*` 仅存在于上游纯 JS 实现，此处忽略。
-- deadline：流式方法通过 `CallOptions.deadline`（或 `grpc.timeout_ms` / `grpc.deadline`），一元方法通过 `metadata.getOptions().deadline`；`waitForReady` 同理。
-- 不包含服务端 API（`Server`、服务端凭据与拦截器）、channelz/admin，以及动态加载 `load` / `loadObject`（消息代码在构建期生成）。
+- deadline：所有方法均通过 `CallOptions.deadline`（相对毫秒数或 `Date`）设置，如 `client.Subtract(req, metadata, { deadline: 2000 }, callback)`。
+- `load` / `loadObject` 为抛错桩（与上游相同），消息代码在构建期生成并通过 `loadPackageDefinition` 加载。
 
 ## Protobuf 转换方案（turbo-trans-protobuf + gRPC 插件）
 

@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-import { EventEmitter } from './event-emitter';
+import { EventEmitter, EventEmitterMethods } from './event-emitter';
 import { StatusObject, MessageContext } from './call-interface';
 import { AuthContext } from './auth-context';
 import { Status } from './constants';
@@ -29,44 +29,16 @@ import { Buffer } from './wrapper/buffer';
 export type ServiceError = StatusObject & Error;
 
 /**
- * The EventEmitter methods every call object supports, with the usual
- * string-event signatures (the typed 'metadata' / 'status' / 'error' /
- * 'data' overloads are added by the stream types below).
- */
-export interface EventEmitterMethods {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  on(event: string | symbol, listener: (...args: any[]) => void): this;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  addListener(event: string | symbol, listener: (...args: any[]) => void): this;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  once(event: string | symbol, listener: (...args: any[]) => void): this;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  removeListener(event: string | symbol, listener: (...args: any[]) => void): this;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  off(event: string | symbol, listener: (...args: any[]) => void): this;
-  removeAllListeners(event?: string | symbol): this;
-  listenerCount(event: string | symbol): number;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  emit(event: string | symbol, ...args: any[]): boolean;
-}
-
-/**
  * A base type for all user-facing values returned by client-side method calls.
  */
 export type SurfaceCall = {
   call?: InterceptingCallInterface;
   cancel(): void;
   getPeer(): string;
-  /**
-   * Authentication context of the call (e.g. `transportSecurityType: 'ssl'`
-   * for TLS channels). Populated once the call is bound to a transport;
-   * always available after the final status was received.
-   */
   getAuthContext(): AuthContext | null;
 } & EventEmitterMethods &
   EmitterAugmentation1<'metadata', Metadata> &
-  EmitterAugmentation1<'status', StatusObject> &
-  EmitterAugmentation1<'error', ServiceError>;
+  EmitterAugmentation1<'status', StatusObject>;
 
 /**
  * A type representing the return value of a unary method call.
@@ -76,13 +48,17 @@ export type ClientUnaryCall = SurfaceCall;
 /**
  * A type representing the return value of a server stream method call.
  */
-export type ClientReadableStream<ResponseType> = SurfaceCall &
+export type ClientReadableStream<ResponseType> = {
+  deserialize: (chunk: Buffer) => ResponseType;
+} & SurfaceCall &
   ObjectReadable<ResponseType>;
 
 /**
  * A type representing the return value of a client stream method call.
  */
-export type ClientWritableStream<RequestType> = SurfaceCall &
+export type ClientWritableStream<RequestType> = {
+  serialize: (value: RequestType) => Buffer;
+} & SurfaceCall &
   ObjectWritable<RequestType>;
 
 /**
@@ -198,6 +174,20 @@ class ReadableState<T> {
     this.maybeEmitEnd();
   }
 
+  /** Stops emitting 'data'; messages are buffered up to the high water mark. */
+  pause(): void {
+    this.flowing = false;
+  }
+
+  /** Resumes emitting 'data', flushing the buffered messages first. */
+  resume(): void {
+    this.enterFlowingMode();
+  }
+
+  isPaused(): boolean {
+    return !this.flowing;
+  }
+
   private maybeEmitEnd(): void {
     // Like Node.js, 'end' is only emitted once the stream is being consumed
     // (a 'data' listener was attached or read() was called).
@@ -251,18 +241,33 @@ export class ClientReadableStreamImpl<ResponseType>
     this.readableState.push(message);
   }
 
-  read(_size?: number): ResponseType | null {
-    return this.readableState.read();
+  read(_size?: number): ResponseType {
+    return this.readableState.read() as ResponseType;
   }
 
-  destroy(_error?: Error): void {
+  pause(): this {
+    this.readableState.pause();
+    return this;
+  }
+
+  resume(): this {
+    this.readableState.resume();
+    return this;
+  }
+
+  isPaused(): boolean {
+    return this.readableState.isPaused();
+  }
+
+  destroy(_error?: Error): this {
     if (this.destroyed) {
-      return;
+      return this;
     }
     this.destroyed = true;
     this.cancel();
     this.readableState.emitClose();
     this.removeAllListeners();
+    return this;
   }
 
   emit(event: string | symbol, ...args: any[]): boolean {
@@ -419,7 +424,7 @@ export class ClientWritableStreamImpl<RequestType>
     chunkOrCallback?: RequestType | WriteCallback,
     encodingOrCallback?: string | number | WriteCallback,
     callback?: WriteCallback
-  ): void {
+  ): this {
     let chunk: RequestType | undefined;
     let cb: WriteCallback | undefined;
     if (typeof chunkOrCallback === 'function') {
@@ -429,15 +434,15 @@ export class ClientWritableStreamImpl<RequestType>
       cb = parseWriteArgs(encodingOrCallback, callback).callback;
     }
     if (this.halfClosed) {
-      cb?.();
-      return;
+      cb?.(null);
+      return this;
     }
     this.halfClosed = true;
     this.finishPending = true;
     if (chunk !== undefined && chunk !== null) {
       this.write(chunk, cb);
     } else {
-      cb?.();
+      cb?.(null);
     }
     // The native send queue guarantees this half-close runs after all
     // pending writes (it is merged into the last one).
@@ -447,16 +452,18 @@ export class ClientWritableStreamImpl<RequestType>
       // Node.js stream does.
       setTimeout(() => this.maybeFinish(), 0);
     }
+    return this;
   }
 
-  destroy(_error?: Error): void {
+  destroy(_error?: Error): this {
     if (this.destroyed) {
-      return;
+      return this;
     }
     this.destroyed = true;
     this.cancel();
     this.emit('close');
     this.removeAllListeners();
+    return this;
   }
 }
 
@@ -479,17 +486,32 @@ export class ClientDuplexStreamImpl<RequestType, ResponseType>
     this.readableState.push(message);
   }
 
-  read(_size?: number): ResponseType | null {
-    return this.readableState.read();
+  read(_size?: number): ResponseType {
+    return this.readableState.read() as ResponseType;
   }
 
-  destroy(error?: Error): void {
+  pause(): this {
+    this.readableState.pause();
+    return this;
+  }
+
+  resume(): this {
+    this.readableState.resume();
+    return this;
+  }
+
+  isPaused(): boolean {
+    return this.readableState.isPaused();
+  }
+
+  destroy(error?: Error): this {
     if (this.readableDestroyed) {
-      return;
+      return this;
     }
     this.readableDestroyed = true;
     super.destroy(error);
     this.readableState.emitClose();
+    return this;
   }
 
   emit(event: string | symbol, ...args: any[]): boolean {
