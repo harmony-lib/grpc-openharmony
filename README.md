@@ -63,6 +63,8 @@ The home page lists the 9 test pages (grouped into "Basics / Error handling / Ch
 
 SSL mode requires the server to be started with `go run . -tls`.
 
+Every test page is self-contained: creating the client (reading the server address, choosing `createInsecure()` / `createSsl()`, loading the server certificate), starting the call and handling events and errors are all written in the page file itself (see `createClient()` in each page), so reading a single page shows the complete implementation of a feature.
+
 ## Installation
 
 The demo project references the library as a local module. Declare it in the `oh-package.json5` of the consuming module:
@@ -1233,7 +1235,6 @@ The prebuilt `.a` files are managed by Git LFS; run `git lfs pull` after cloning
 |     |---- entry/               # Demo HAP (sample code)
 |     |     |---- src/main/ets/pages/        # Index + test pages 001 ~ 009
 |     |     |---- src/main/ets/components/   # DemoTheme (design tokens), DemoWidgets (page skeleton / nav bar / grouped list / console)
-|     |     |---- src/main/ets/utils/        # DemoKit (client factory, logging), GrpcTls (TLS credentials)
 |     |     |---- src/main/ets/turbo-trans-protobuf-generated/  # proto + generated code
 |     |---- library/             # @ohos/grpc library module (HAR)
 |     |     |---- Index.ts       # Entry (export { grpc })

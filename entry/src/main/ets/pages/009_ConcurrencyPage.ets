@@ -5,8 +5,8 @@
 
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
-import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import buffer from '@ohos.buffer';
+import { DEFAULT_SERVER_ADDR, DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage, LogBuffer } from '../components/DemoWidgets';
 import { Theme } from '../components/DemoTheme';
 
 @Entry
@@ -23,8 +23,7 @@ struct ConcurrencyPage {
   }
 
   private start(): calculation.CalculationServiceClient {
-    this.busy = true;
-    this.client = DemoKit.createClient(getContext(this).resourceManager);
+    this.client = this.createClient();
     this.calls = [];
     return this.client;
   }
@@ -43,6 +42,30 @@ struct ConcurrencyPage {
     this.done();
   }
 
+  /**
+   * 创建 gRPC 客户端，grpc-node 风格：new XxxClient(address, credentials, options?)。
+   *  - address：服务器地址（host:port），来自导航栏「设置」弹窗，保存在 AppStorage；
+   *  - credentials：TCP 明文用 createInsecure()；SSL/TLS 用 createSsl(rootCerts)。
+   */
+  private createClient(addr?: string): calculation.CalculationServiceClient {
+    this.busy = true;
+    const address: string = addr ?? (AppStorage.get<string>('serverAddr') || DEFAULT_SERVER_ADDR);
+    const useTls: boolean = AppStorage.get<boolean>('useTls') ?? false;
+    if (useTls) {
+      // SSL/TLS：演示服务端（go run . -tls）使用自签名证书，@ohos/grpc 会校验证书与主机名，因此需要：
+      // 1. 把服务端证书 PEM 作为根证书传给 createSsl（rawfile/grpc_server_cert.pem，即 grpc-server/certs/server.crt）
+      const certBytes: Uint8Array = getContext(this).resourceManager.getRawFileContentSync('grpc_server_cert.pem');
+      const rootCerts: buffer.Buffer = buffer.from(certBytes.buffer as ArrayBuffer);
+      // 2. 证书 SAN 中没有服务器 IP 时，用 grpc.ssl_target_name_override 指定校验所用的主机名（证书 SAN 含 localhost）
+      const tlsOptions: grpc.ClientOptions = { 'grpc.ssl_target_name_override': 'localhost' };
+      this.client = new calculation.CalculationServiceClient(address, grpc.credentials.createSsl(rootCerts), tlsOptions);
+    } else {
+      // TCP 明文（h2c）：createInsecure()
+      this.client = new calculation.CalculationServiceClient(address, grpc.credentials.createInsecure());
+    }
+    return this.client;
+  }
+
   // 1. 10 个一元调用并发
   private runUnaryBurst(): void {
     const c = this.start();
@@ -56,7 +79,7 @@ struct ConcurrencyPage {
         (err: grpc.ServiceError | null, resp?: calculation.AddResponse) => {
           if (err) {
             fail++;
-            this.log(`  ✗ #${i}: ${DemoKit.errText(err)}`);
+            this.log(`  ✗ #${i}: ${err.message}`);
           } else {
             ok++;
             if (i < 3 || i === total - 1) {
@@ -89,7 +112,7 @@ struct ConcurrencyPage {
       });
       call.on('error', (err: grpc.ServiceError) => {
         finished++;
-        this.log(`  ✗ 流 #${i}: ${DemoKit.errText(err)}`);
+        this.log(`  ✗ 流 #${i}: ${err.message}`);
       });
       call.on('end', () => {
         finished++;
@@ -124,7 +147,7 @@ struct ConcurrencyPage {
       });
       call.on('error', (err: grpc.ServiceError) => {
         finished++;
-        this.log(`  ✗ 流 #${i}: ${DemoKit.errText(err)}`);
+        this.log(`  ✗ 流 #${i}: ${err.message}`);
       });
       call.on('end', () => {
         finished++;
@@ -152,7 +175,7 @@ struct ConcurrencyPage {
     };
     this.log('【混合】一元 + 服务端流 + 双向流 同时进行');
     c.Add(new calculation.AddRequest({ num1: 1, num2: 1 }), (err: grpc.ServiceError | null) => {
-      this.log(`  一元: ${err ? '✗ ' + DemoKit.errText(err) : '✓ OK'}`);
+      this.log(`  一元: ${err ? '✗ ' + err.message : '✓ OK'}`);
       one();
     });
     const s = c.Fibonacci(new calculation.FibonacciRequest({ count: 5 }));
@@ -162,7 +185,7 @@ struct ConcurrencyPage {
       sn++;
     });
     s.on('error', (err: grpc.ServiceError) => {
-      this.log(`  服务端流: ✗ ${DemoKit.errText(err)}`);
+      this.log(`  服务端流: ✗ ${err.message}`);
       one();
     });
     s.on('end', () => {
@@ -175,7 +198,7 @@ struct ConcurrencyPage {
       d.end();
     });
     d.on('error', (err: grpc.ServiceError) => {
-      this.log(`  双向流: ✗ ${DemoKit.errText(err)}`);
+      this.log(`  双向流: ✗ ${err.message}`);
       one();
     });
     d.on('end', () => {

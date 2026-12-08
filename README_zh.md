@@ -63,6 +63,8 @@ grpc 是一个高性能远程过程调用（RPC）框架，旨在简化分布式
 
 SSL 模式要求服务端以 `go run . -tls` 启动。
 
+每个测试页都是自包含的：创建客户端（读取服务器地址、选择 `createInsecure()` / `createSsl()`、加载服务端证书）、发起调用、处理事件与错误的全部代码都写在页面文件中（客户端创建见各页的 `createClient()`），单独阅读一个页面即可看到完整的功能实现。
+
 ## 下载安装
 
 演示工程通过本地模块依赖引用库，在模块的 `oh-package.json5` 中声明：
@@ -1235,7 +1237,6 @@ C core 始终校验服务端证书。请将服务端证书 PEM 作为 `rootCerts
 |     |---- entry/               # 演示 HAP（示例代码）
 |     |     |---- src/main/ets/pages/        # Index + 001 ~ 009 功能测试页
 |     |     |---- src/main/ets/components/   # DemoTheme（设计令牌）、DemoWidgets（页面骨架 / 导航栏 / 分组列表 / 控制台）
-|     |     |---- src/main/ets/utils/        # DemoKit（客户端工厂、日志）、GrpcTls（TLS 凭据）
 |     |     |---- src/main/ets/turbo-trans-protobuf-generated/  # proto + 生成代码
 |     |---- library/             # @ohos/grpc 核心库模块（HAR）
 |     |     |---- Index.ts       # 入口（export { grpc }）

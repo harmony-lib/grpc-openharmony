@@ -5,8 +5,8 @@
 
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
-import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import buffer from '@ohos.buffer';
+import { DEFAULT_SERVER_ADDR, DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage, LogBuffer } from '../components/DemoWidgets';
 import { Theme } from '../components/DemoTheme';
 
 @Entry
@@ -22,8 +22,7 @@ struct UnaryComputePage {
   }
 
   private start(): calculation.CalculationServiceClient {
-    this.busy = true;
-    this.client = DemoKit.createClient(getContext(this).resourceManager);
+    this.client = this.createClient();
     return this.client;
   }
 
@@ -38,9 +37,33 @@ struct UnaryComputePage {
     this.client = null;
   }
 
+  /**
+   * 创建 gRPC 客户端，grpc-node 风格：new XxxClient(address, credentials, options?)。
+   *  - address：服务器地址（host:port），来自导航栏「设置」弹窗，保存在 AppStorage；
+   *  - credentials：TCP 明文用 createInsecure()；SSL/TLS 用 createSsl(rootCerts)。
+   */
+  private createClient(addr?: string): calculation.CalculationServiceClient {
+    this.busy = true;
+    const address: string = addr ?? (AppStorage.get<string>('serverAddr') || DEFAULT_SERVER_ADDR);
+    const useTls: boolean = AppStorage.get<boolean>('useTls') ?? false;
+    if (useTls) {
+      // SSL/TLS：演示服务端（go run . -tls）使用自签名证书，@ohos/grpc 会校验证书与主机名，因此需要：
+      // 1. 把服务端证书 PEM 作为根证书传给 createSsl（rawfile/grpc_server_cert.pem，即 grpc-server/certs/server.crt）
+      const certBytes: Uint8Array = getContext(this).resourceManager.getRawFileContentSync('grpc_server_cert.pem');
+      const rootCerts: buffer.Buffer = buffer.from(certBytes.buffer as ArrayBuffer);
+      // 2. 证书 SAN 中没有服务器 IP 时，用 grpc.ssl_target_name_override 指定校验所用的主机名（证书 SAN 含 localhost）
+      const tlsOptions: grpc.ClientOptions = { 'grpc.ssl_target_name_override': 'localhost' };
+      this.client = new calculation.CalculationServiceClient(address, grpc.credentials.createSsl(rootCerts), tlsOptions);
+    } else {
+      // TCP 明文（h2c）：createInsecure()
+      this.client = new calculation.CalculationServiceClient(address, grpc.credentials.createInsecure());
+    }
+    return this.client;
+  }
+
   private report(label: string, err: grpc.ServiceError | null, ok: boolean, text: string): void {
     if (err) {
-      this.log(`  ✗ ${label}: ${DemoKit.errText(err)}`);
+      this.log(`  ✗ ${label}: ${err.message}`);
     } else {
       this.log(`  ${ok ? '✓' : '!'} ${label}: ${text}`);
     }
@@ -64,7 +87,8 @@ struct UnaryComputePage {
 
   private runAll(): void {
     const c = this.start();
-    this.log(`串行执行四个一元 RPC [${DemoKit.transport()}]`);
+    const transport: string = AppStorage.get<boolean>('useTls') === true ? 'SSL/TLS' : 'TCP 明文';
+    this.log(`串行执行四个一元 RPC [${transport}]`);
     this.runAdd(c, () => {
       c.Subtract(new calculation.SubtractRequest({ num1: 42, num2: 7 }),
         (err: grpc.ServiceError | null, resp?: calculation.SubtractResponse) => {

@@ -5,8 +5,8 @@
 
 import { grpc } from '@ohos/grpc';
 import { calculation } from '../turbo-trans-protobuf-generated/calculation';
-import { DemoKit, LogBuffer } from '../utils/DemoKit';
-import { DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage } from '../components/DemoWidgets';
+import buffer from '@ohos.buffer';
+import { DEFAULT_SERVER_ADDR, DemoAction, DemoActionGroup, DemoLargeTitle, DemoTestPage, LogBuffer } from '../components/DemoWidgets';
 import { Theme } from '../components/DemoTheme';
 
 @Entry
@@ -24,8 +24,7 @@ struct ServerStreamPage {
   }
 
   private start(): calculation.CalculationServiceClient {
-    this.busy = true;
-    this.client = DemoKit.createClient(getContext(this).resourceManager);
+    this.client = this.createClient();
     return this.client;
   }
 
@@ -42,6 +41,30 @@ struct ServerStreamPage {
     this.pending?.cancel();
     this.client?.close();
     this.client = null;
+  }
+
+  /**
+   * 创建 gRPC 客户端，grpc-node 风格：new XxxClient(address, credentials, options?)。
+   *  - address：服务器地址（host:port），来自导航栏「设置」弹窗，保存在 AppStorage；
+   *  - credentials：TCP 明文用 createInsecure()；SSL/TLS 用 createSsl(rootCerts)。
+   */
+  private createClient(addr?: string): calculation.CalculationServiceClient {
+    this.busy = true;
+    const address: string = addr ?? (AppStorage.get<string>('serverAddr') || DEFAULT_SERVER_ADDR);
+    const useTls: boolean = AppStorage.get<boolean>('useTls') ?? false;
+    if (useTls) {
+      // SSL/TLS：演示服务端（go run . -tls）使用自签名证书，@ohos/grpc 会校验证书与主机名，因此需要：
+      // 1. 把服务端证书 PEM 作为根证书传给 createSsl（rawfile/grpc_server_cert.pem，即 grpc-server/certs/server.crt）
+      const certBytes: Uint8Array = getContext(this).resourceManager.getRawFileContentSync('grpc_server_cert.pem');
+      const rootCerts: buffer.Buffer = buffer.from(certBytes.buffer as ArrayBuffer);
+      // 2. 证书 SAN 中没有服务器 IP 时，用 grpc.ssl_target_name_override 指定校验所用的主机名（证书 SAN 含 localhost）
+      const tlsOptions: grpc.ClientOptions = { 'grpc.ssl_target_name_override': 'localhost' };
+      this.client = new calculation.CalculationServiceClient(address, grpc.credentials.createSsl(rootCerts), tlsOptions);
+    } else {
+      // TCP 明文（h2c）：createInsecure()
+      this.client = new calculation.CalculationServiceClient(address, grpc.credentials.createInsecure());
+    }
+    return this.client;
   }
 
   // 1. 完整事件序列（含 'status' 事件里的 trailer）
@@ -64,10 +87,10 @@ struct ServerStreamPage {
     });
     call.on('status', (st: grpc.StatusObject) => {
       const trailer = st.metadata.get('x-stream-count') ?? [];
-      this.log(`  status: ${DemoKit.statusName(st.code)}  trailer x-stream-count=${trailer.join(',')}`);
+      this.log(`  status: code=${st.code}（grpc.status.OK=${grpc.status.OK}）  trailer x-stream-count=${trailer.join(',')}`);
     });
     call.on('error', (err: grpc.ServiceError) => {
-      this.log(`  error: ${DemoKit.errText(err)}`);
+      this.log(`  error: ${err.message}`);
       this.done();
     });
     call.on('end', () => {
@@ -84,11 +107,11 @@ struct ServerStreamPage {
     this.pending = call;
     this.pulling = true;
     call.on('error', (err: grpc.ServiceError) => {
-      this.log(`  error: ${DemoKit.errText(err)}`);
+      this.log(`  error: ${err.message}`);
       this.done();
     });
     call.on('status', (st: grpc.StatusObject) => {
-      this.log(`  status: ${DemoKit.statusName(st.code)}`);
+      this.log(`  status: code=${st.code}（grpc.status.OK=${grpc.status.OK}）`);
     });
     call.on('end', () => {
       this.log('  end');
@@ -121,7 +144,7 @@ struct ServerStreamPage {
       n++;
     });
     call.on('error', (err: grpc.ServiceError) => {
-      this.log(`  error: ${DemoKit.errText(err)}（已收到 ${n} 条）`);
+      this.log(`  error: ${err.message}（已收到 ${n} 条）`);
       this.done();
     });
     call.on('end', () => {
@@ -143,7 +166,7 @@ struct ServerStreamPage {
       this.log(`  data: ${rec.operation}(${rec.num1}, ${rec.num2}) = ${rec.result}`);
     });
     call.on('error', (err: grpc.ServiceError) => {
-      this.log(`  error: ${DemoKit.errText(err)}`);
+      this.log(`  error: ${err.message}`);
       this.done();
     });
     call.on('end', () => {

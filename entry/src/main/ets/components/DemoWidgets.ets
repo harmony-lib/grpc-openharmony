@@ -5,11 +5,12 @@
  *  - DemoNavBar      导航栏：返回、标题、服务器设置入口（半模态弹窗）
  *  - DemoLargeTitle  内容区大标题
  *  - DemoActionGroup 分组列表（图标 + 标题 + 副标题 + 箭头）
+ *  - LogBuffer      控制台日志缓冲（见文件末尾）
  *  - DemoLogView     控制台：按时间逐行展示、按结果着色、支持清空
  */
 
 import { router } from '@kit.ArkUI';
-import { DEFAULT_SERVER_ADDR, DemoKit } from '../utils/DemoKit';
+import hilog from '@ohos.hilog';
 import { Theme } from './DemoTheme';
 
 /** 分组列表中的一个测试项。 */
@@ -204,7 +205,7 @@ export struct DemoNavBar {
       backgroundColor: Theme.bg,
       showClose: true,
       dragBar: false,
-      title: { title: '服务器设置', subtitle: DemoKit.serverAddr() }
+      title: { title: '服务器设置', subtitle: this.serverAddr }
     } as SheetOptions)
   }
 }
@@ -499,5 +500,31 @@ export struct DemoTestPage {
       .width('100%')
       .height('100%')
     }
+  }
+}
+
+
+/** 服务器默认地址（host:port），「设置」弹窗与各测试页共用。 */
+export const DEFAULT_SERVER_ADDR: string = '192.168.137.1:8088';
+
+/** 控制台日志缓冲：追加带时间戳的日志行、限制行数，同时输出到 hilog。 */
+export class LogBuffer {
+  private static readonly MAX_LINES: number = 200;
+  private lines: string[] = [];
+
+  /** 追加一行并返回当前完整日志文本。 */
+  push(line: string): string {
+    const ts = new Date().toTimeString().substring(0, 8);
+    this.lines.push(`[${ts}] ${line}`);
+    if (this.lines.length > LogBuffer.MAX_LINES) {
+      this.lines.splice(0, this.lines.length - LogBuffer.MAX_LINES);
+    }
+    hilog.info(0x0001, 'GrpcDemo', '%{public}s', line);
+    return this.lines.join('\n');
+  }
+
+  clear(): string {
+    this.lines = [];
+    return '';
   }
 }
