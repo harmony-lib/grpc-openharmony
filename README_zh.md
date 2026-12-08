@@ -763,12 +763,31 @@ const opts: grpc.CallOptions = { deadline: Date.now() + 1000 }; // 1 秒后超�
 
 | 成员名称 | 类型 | 必填 | 描述 |
 |---|---|---|---|
-| idempotentRequest | boolean | 否 | 标记请求幂等。默认 `false` |
-| waitForReady | boolean | 否 | 标记调用在通道就绪前等待。默认 `false` |
-| cacheableRequest | boolean | 否 | 标记请求可缓存。默认 `false` |
-| corked | boolean | 否 | 标记初始元数据应延迟发送。默认 `false` |
+| idempotentRequest | boolean | 否 | 标记请求幂等。默认 `false`。仅保存，不生效（上游 grpc-js 不读取，C core 1.78.1 已无对应标志） |
+| waitForReady | boolean | 否 | 通道未就绪（如连接被拒、正在重连）时等待其就绪，直到 deadline 到期（`DEADLINE_EXCEEDED`），而不是立即以 `UNAVAILABLE` 失败。默认 `false` |
+| cacheableRequest | boolean | 否 | 标记请求可缓存。默认 `false`。仅保存，不生效（上游 grpc-js 不读取，C core 1.78.1 已无对应标志） |
+| corked | boolean | 否 | 标记初始元数据应延迟发送。默认 `false`。仅保存，不生效（同上） |
 
-> **注意：** 当前版本中这四个标志仅保存在 Metadata 上（供拦截器读取），未映射为 C core 的调用标志；需要"等待通道就绪"时请使用 `waitForReady()` / `waitForClientReady()`。
+> **注意：** `idempotentRequest` 同样仅保存、不生效（上游 grpc-js 不读取，C core 1.78.1 已无对应标志）；这四个标志都可通过 `metadata.getOptions()` 读回，供拦截器使用。
+
+等待通道就绪的示例：
+
+```typescript
+import { grpc } from '@ohos/grpc';
+import { calculation } from '../turbo-trans-protobuf-generated/calculation';
+
+const mdOpts: grpc.MetadataOptions = { waitForReady: true };
+const md = new grpc.Metadata(mdOpts);
+const opts: grpc.CallOptions = { deadline: Date.now() + 5000 }; // 等待上限为 deadline
+const client = new calculation.CalculationServiceClient(
+  '192.168.1.100:8088', grpc.credentials.createInsecure());
+client.Add(new calculation.AddRequest({ num1: 1, num2: 2 }), md, opts,
+  (err: grpc.ServiceError | null, response?: calculation.AddResponse) => {
+    console.info('result:', err?.code ?? response?.result);
+  });
+```
+
+> **注意：** `waitForReady` 只对"暂时无法连接"生效（连接建立之前）；服务端已明确返回的错误（如 `UNIMPLEMENTED`）不会被重试或等待。服务配置（`grpc.service_config`）中的 `waitForReady` 默认值由 C core 处理，调用时显式设置以本标志为准。
 
 #### Metadata 类
 

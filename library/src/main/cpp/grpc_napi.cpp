@@ -662,11 +662,11 @@ napi_value ChannelDestroy(napi_env env, napi_callback_info info) {
 // ── Call APIs ───────────────────────────────────────────────────────────────
 
 // grpcCallCreate(channelHandle, method, timeoutMs, metadataKeys, metadataValues,
-//                host?)
+//                host?, initialFlags?)
 napi_value CallCreate(napi_env env, napi_callback_info info) {
   return Guard(env, [&]() -> napi_value {
-    size_t argc = 6;
-    napi_value args[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    size_t argc = 7;
+    napi_value args[7] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     if (argc < 5) {
       napi_throw_type_error(env, nullptr,
@@ -693,9 +693,23 @@ napi_value CallCreate(napi_env env, napi_callback_info info) {
     if (argc >= 6 && TypeOf(env, args[5]) == napi_string) {
       host = GetString(env, args[5]);
     }
+    // GRPC_INITIAL_METADATA_* flags of the SEND_INITIAL_METADATA operation.
+    uint32_t initialFlags = 0;
+    if (argc >= 7 && TypeOf(env, args[6]) == napi_number) {
+      const int64_t raw = GetInt64(env, args[6]);
+      if (raw < 0 || raw > GRPC_INITIAL_METADATA_USED_MASK) {
+        napi_throw_range_error(env, nullptr,
+                               ("grpcCallCreate: initialFlags must be a GRPC_INITIAL_METADATA_* "
+                                "bit mask (0x0 - 0x" +
+                                std::to_string(GRPC_INITIAL_METADATA_USED_MASK) + ")")
+                                   .c_str());
+        return nullptr;
+      }
+      initialFlags = static_cast<uint32_t>(raw);
+    }
     std::string createError;
     auto call = Call::Create(std::move(channel), GetString(env, args[1]),
-                             timeoutMs, md, host, &createError);
+                             timeoutMs, md, host, initialFlags, &createError);
     if (!call) {
       napi_throw_error(env, nullptr, ("grpcCallCreate: " + createError).c_str());
       return nullptr;

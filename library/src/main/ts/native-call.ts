@@ -38,6 +38,14 @@ import { getNextCallNumber } from './call-number';
 import { Buffer, bufferToUint8Array, uint8ArrayToArrayBuffer } from './wrapper/buffer';
 
 /**
+ * GRPC_INITIAL_METADATA_* flags of the bundled gRPC C core (1.78.1). The
+ * core only defines the wait-for-ready pair; idempotent / cacheable / corked
+ * were removed upstream and are not forwarded.
+ */
+const INITIAL_METADATA_WAIT_FOR_READY = 0x20;
+const INITIAL_METADATA_WAIT_FOR_READY_EXPLICITLY_SET = 0x80;
+
+/**
  * Maps the C-core auth context properties to the upstream AuthContext shape.
  * The C core records the transport security as `transport_security_type`
  * (e.g. "ssl"); the peer certificate itself is not exposed on OpenHarmony.
@@ -205,6 +213,14 @@ export class NativeCall implements Call {
       return;
     }
     const entries = finalMetadata.toNativeEntries();
+    // The waitForReady Metadata option maps to the wait-for-ready flags of
+    // the C core (upstream queues the call until a pick succeeds instead).
+    // It must be marked as explicitly set so that it overrides the channel /
+    // service-config default.
+    let initialFlags = 0;
+    if (finalMetadata.getOptions().waitForReady) {
+      initialFlags |= INITIAL_METADATA_WAIT_FOR_READY | INITIAL_METADATA_WAIT_FOR_READY_EXPLICITLY_SET;
+    }
     let handle: number;
     try {
       handle = callCreate(
@@ -213,7 +229,8 @@ export class NativeCall implements Call {
         relative === Infinity ? 0 : relative,
         entries.keys,
         entries.values,
-        this.host ?? undefined
+        this.host ?? undefined,
+        initialFlags
       );
     } catch (e) {
       this.failBeforeStart(

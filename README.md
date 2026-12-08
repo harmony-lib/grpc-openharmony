@@ -761,12 +761,31 @@ The argument of `new grpc.Metadata(options)`; stored with the Metadata and reada
 
 | Member | Type | Mandatory | Description |
 |---|---|---|---|
-| idempotentRequest | boolean | No | Marks the request as idempotent. Default `false` |
-| waitForReady | boolean | No | Marks that the call should wait for the channel to be ready. Default `false` |
-| cacheableRequest | boolean | No | Marks the request as cacheable. Default `false` |
-| corked | boolean | No | Marks that the initial metadata should be sent late. Default `false` |
+| idempotentRequest | boolean | No | Marks the request as idempotent. Default `false`. Stored only, no effect (upstream grpc-js never reads it and C core 1.78.1 has no corresponding flag) |
+| waitForReady | boolean | No | Waits for the channel to become ready (e.g. while the connection is refused or reconnecting) until the deadline (`DEADLINE_EXCEEDED`) instead of failing immediately with `UNAVAILABLE`. Default `false` |
+| cacheableRequest | boolean | No | Marks the request as cacheable. Default `false`. Stored only, no effect (upstream grpc-js never reads it and C core 1.78.1 has no corresponding flag) |
+| corked | boolean | No | Marks that the initial metadata should be sent late. Default `false`. Stored only, no effect (same as above) |
 
-> **NOTE:** In the current version these four flags are only stored on the Metadata (for interceptors to read) and are not mapped to C core call flags; to wait for the channel to be ready, use `waitForReady()` / `waitForClientReady()`.
+> **NOTE:** `idempotentRequest` is likewise stored only and has no effect (upstream grpc-js never reads it and C core 1.78.1 has no corresponding flag); all four flags can be read back through `metadata.getOptions()` for use by interceptors.
+
+Example that waits for the channel:
+
+```typescript
+import { grpc } from '@ohos/grpc';
+import { calculation } from '../turbo-trans-protobuf-generated/calculation';
+
+const mdOpts: grpc.MetadataOptions = { waitForReady: true };
+const md = new grpc.Metadata(mdOpts);
+const opts: grpc.CallOptions = { deadline: Date.now() + 5000 }; // upper bound of the wait
+const client = new calculation.CalculationServiceClient(
+  '192.168.1.100:8088', grpc.credentials.createInsecure());
+client.Add(new calculation.AddRequest({ num1: 1, num2: 2 }), md, opts,
+  (err: grpc.ServiceError | null, response?: calculation.AddResponse) => {
+    console.info('result:', err?.code ?? response?.result);
+  });
+```
+
+> **NOTE:** `waitForReady` only covers "cannot connect yet" (before the connection is established); errors explicitly returned by the server (e.g. `UNIMPLEMENTED`) are neither retried nor waited for. The `waitForReady` default of a service config (`grpc.service_config`) is applied by the C core; setting the flag on a call takes precedence.
 
 #### Metadata Class
 

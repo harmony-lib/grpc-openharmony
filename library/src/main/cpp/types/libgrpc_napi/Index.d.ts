@@ -79,8 +79,10 @@ export const grpcChannelDestroy: (channelHandle: number) => void;
 
 /**
  * Creates a call and immediately starts the initial-metadata batch.
- * timeoutMs <= 0 means no deadline. Throws synchronously on invalid arguments
- * (including a metadata value that is neither a string nor a Uint8Array).
+ * timeoutMs <= 0 means no deadline. `initialFlags` is a GRPC_INITIAL_METADATA_*
+ * bit mask for that batch (0x20 | 0x80: wait for ready). Throws synchronously
+ * on invalid arguments (including a metadata value that is neither a string
+ * nor a Uint8Array, or an out-of-range `initialFlags`).
  * Returns an opaque native call handle.
  */
 export const grpcCallCreate: (
@@ -89,7 +91,8 @@ export const grpcCallCreate: (
   timeoutMs: number,
   metadataKeys: string[],
   metadataValues: Array<string | Uint8Array>,
-  host?: string
+  host?: string,
+  initialFlags?: number
 ) => number;
 
 /** Waits for response headers. Resolves with the header metadata. Call once. */
